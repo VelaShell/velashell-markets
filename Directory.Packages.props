@@ -7,9 +7,9 @@
          版本按日期滚动(6.yy.MMdd.x),这里锁定具体版本 —— 中央包管理不接受浮动版本,
          而且插件市场是长期服务,依赖版本应当是一次明确的选择而不是每次还原的意外。 -->
     <PackageVersion Include="EasilyNET.Core" Version="6.26.201.257" />
-    <PackageVersion Include="EasilyNET.WebCore" Version="6.26.1111.933" />
-    <PackageVersion Include="EasilyNET.Mongo.Core" Version="6.26.1111.933" />
-    <PackageVersion Include="EasilyNET.Mongo" Version="6.26.1111.933" />
+    <PackageVersion Include="EasilyNET.WebCore" Version="6.26.1201.2205" />
+    <PackageVersion Include="EasilyNET.Mongo.Core" Version="6.26.1201.2205" />
+    <PackageVersion Include="EasilyNET.Mongo" Version="6.26.1201.2205" />
     <PackageVersion Include="Microsoft.VisualStudio.Azure.Containers.Tools.Targets" Version="1.24.2-preview.1" />
   </ItemGroup>
   <ItemGroup>
