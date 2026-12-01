@@ -38,7 +38,8 @@ declare namespace MarketAPI {
   };
 
   /** 签名状态。未签名不是错误,但它决定升级时能不能校验发布者身份连续性。 */
-  type SignatureState = 'Trusted' | 'Untrusted' | 'None' | (string & {});
+  /** 后端写的是 VpxSignatureState 的枚举名(Unsigned / Trusted / Untrusted);None 是早期前端的叫法,保留兼容。 */
+  type SignatureState = 'Trusted' | 'Untrusted' | 'Unsigned' | 'None' | (string & {});
 
   type PluginSummary = {
     id: string;

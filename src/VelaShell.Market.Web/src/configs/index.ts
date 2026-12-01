@@ -9,8 +9,17 @@ export const appName = 'VelaShell 插件市场';
 /** 前端版本,与 package.json 手工对齐。露在页脚上 —— 排查"我看到的是哪一版"最省事。 */
 export const version = '0.3.0';
 
-/** 顶栏的仓库入口。 */
+/** 顶栏的仓库入口(VelaShell 宿主本体)。 */
 export const repositoryUrl = 'https://github.com/joesdu/VelaShell';
+
+/** 商店自己的仓库。安全流水线的说明在这里的 docs/ 下,不在宿主仓库里。 */
+export const marketRepositoryUrl = 'https://github.com/VelaShell/velashell-markets';
+
+/** 生态文档仓库(插件开发、打包与发布都在这里)。 */
+export const docsUrl = 'https://github.com/VelaShell/velashell-docs';
+
+/** 「打包与发布」那一篇。发布页的「打包规范」按钮指向它。 */
+export const publishingDocUrl = `${docsUrl}/blob/main/zh/templates/publishing.md`;
 
 /** 认证服务地址与客户端 id 的默认值,可被部署期注入的全局量覆盖(见 utils/auth)。 */
 export const defaultAuthority = 'http://localhost:7020';

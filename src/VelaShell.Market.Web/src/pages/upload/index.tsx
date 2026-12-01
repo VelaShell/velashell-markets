@@ -1,4 +1,5 @@
 import { PageShell } from '@/components';
+import { publishingDocUrl } from '@/configs';
 import { inspectPackage, previewMarkdown, uploadPackage } from '@/services/uploads';
 import { BookOutlined, CloudUploadOutlined, InboxOutlined, ProfileOutlined, SafetyOutlined } from '@ant-design/icons';
 import { history } from '@umijs/max';
@@ -8,10 +9,10 @@ import PickedPackage from './components/PickedPackage';
 import PublishRules from './components/PublishRules';
 
 const STEPS = [
-  { title: '上传 .vpx', description: '选包并补上说明与标签' },
-  { title: '隔离检测', description: '容器 / 结构 / 清单 / 病毒' },
-  { title: '人工复核', description: '仅命中可疑项时才需要' },
-  { title: '发布上架', description: '搬进正式桶,立即可下载' },
+  { title: '上传 .vpx', content: '选包并补上说明与标签' },
+  { title: '隔离检测', content: '容器 / 结构 / 清单 / 病毒' },
+  { title: '人工复核', content: '仅命中可疑项时才需要' },
+  { title: '发布上架', content: '搬进正式桶,立即可下载' },
 ];
 
 /** 发布页。上传后包进隔离区,检测结论在「我的上传」里看。 */
@@ -132,12 +133,12 @@ export default function UploadPage() {
         <Button key="mine" icon={<ProfileOutlined />} onClick={() => history.push('/mine')}>
           查看我的上传
         </Button>,
-        <Button key="doc" icon={<BookOutlined />} href="https://github.com/joesdu/velashell-plugin-toolchain/blob/main/docs/publishing.md" target="_blank">
+        <Button key="doc" icon={<BookOutlined />} href={publishingDocUrl} target="_blank" rel="noreferrer noopener">
           打包规范
         </Button>,
       ]}
     >
-      <Steps size="small" current={0} labelPlacement="vertical" items={STEPS} style={{ margin: '4px 0 30px' }} />
+      <Steps size="small" current={0} titlePlacement="vertical" items={STEPS} style={{ margin: '4px 0 30px' }} />
 
       <div className="upload-body">
         <div className="upload-main">
@@ -231,6 +232,7 @@ export default function UploadPage() {
             </span>
             <div style={{ display: 'flex', gap: 10 }}>
               <Button
+                size="large"
                 onClick={() => {
                   clear();
                   setDescription('');

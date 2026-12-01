@@ -56,7 +56,7 @@ function Hash({ label, value }: { label: string; value?: string }) {
 const SIGNATURE_CHECK: Record<string, { tone: 'ok' | 'warn' | 'neutral'; title: string; detail: string }> = {
   Trusted: { tone: 'ok', title: '签名可信', detail: '公钥与该插件既往版本一致,发布者身份连续' },
   Untrusted: { tone: 'warn', title: '自签名', detail: '签名有效,但公钥不在受信任列表里' },
-  None: { tone: 'neutral', title: '未签名', detail: '作者未对该包签名,升级时无法校验发布者身份' },
+  Unsigned: { tone: 'neutral', title: '未签名', detail: '作者未对该包签名,升级时无法校验发布者身份' },
 };
 
 /**
@@ -68,7 +68,7 @@ const SIGNATURE_CHECK: Record<string, { tone: 'ok' | 'warn' | 'neutral'; title: 
  */
 export default function DetailRail({ plugin, latest, related }: { plugin: MarketAPI.PluginDetail; latest?: MarketAPI.Version; related?: MarketAPI.RelatedPlugins }) {
   const scan = latest?.scan;
-  const signature = SIGNATURE_CHECK[latest?.signature ?? 'None'] ?? SIGNATURE_CHECK.None;
+  const signature = SIGNATURE_CHECK[latest?.signature ?? 'Unsigned'] ?? SIGNATURE_CHECK.Unsigned;
   // 引擎字典的键由检测流水线写死("clamav" / "vpx-static" / "signature"),见 PackageReviewPipeline。
   const clam = scan?.engines?.clamav;
   const duration = scan?.completedAt && scan?.startedAt ? (new Date(scan.completedAt).getTime() - new Date(scan.startedAt).getTime()) / 1000 : null;

@@ -142,7 +142,7 @@ export default function OwnerPage() {
 
       <Drawer
         title={editing ? `编辑 ${editing.displayName}` : ''}
-        width={640}
+        size={640}
         open={!!editing}
         onClose={() => setEditing(null)}
         extra={
