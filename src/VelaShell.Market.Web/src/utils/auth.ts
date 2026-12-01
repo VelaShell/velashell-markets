@@ -19,6 +19,9 @@ export type MarketUser = User;
 const authority = window.__MARKET_AUTHORITY__ ?? defaultAuthority;
 const clientId = window.__MARKET_CLIENT_ID__ ?? defaultClientId;
 
+/** 统一认证的账户中心(资料、口令、sub 都在那里改),就是 authority 的首页。 */
+export const accountCenterUrl = authority.replace(/\/+$/, '') + '/';
+
 export const userManager = new UserManager({
   authority,
   client_id: clientId,

@@ -117,7 +117,7 @@ export default function PluginDetailPage() {
 
         <div className="detail-head-right">
           <div style={{ display: 'flex', gap: 9 }}>
-            <Button icon={<CopyOutlined />} onClick={copyId}>
+            <Button size="large" icon={<CopyOutlined />} onClick={copyId}>
               复制插件 id
             </Button>
             <Button type="primary" size="large" icon={<CloudDownloadOutlined />} disabled={!latest} onClick={() => latest && download(latest.version)}>

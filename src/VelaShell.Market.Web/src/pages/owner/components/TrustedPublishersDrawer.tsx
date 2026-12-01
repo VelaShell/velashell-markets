@@ -105,7 +105,7 @@ export default function TrustedPublishersDrawer({ plugin, allPlugins, settings, 
   const publishers = plugin?.trustedPublishers ?? [];
 
   return (
-    <Drawer title={plugin ? `可信发布 · ${plugin.displayName}` : ''} width={720} open={!!plugin} onClose={onClose} destroyOnHidden>
+    <Drawer title={plugin ? `可信发布 · ${plugin.displayName}` : ''} size={720} open={!!plugin} onClose={onClose} destroyOnHidden>
       <Space orientation="vertical" size={20} style={{ width: '100%' }}>
         <Alert
           type="info"

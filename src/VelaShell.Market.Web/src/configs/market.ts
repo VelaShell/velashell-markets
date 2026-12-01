@@ -54,6 +54,7 @@ export const SEVERITY_TAG: Record<MarketAPI.Severity, TagPreset> = {
 export const SIGNATURE_TAG: Record<string, TagPreset> = {
   Trusted: { tone: 'ok', text: '已验签', tip: '包带有效签名,升级时可校验发布者身份连续性' },
   Untrusted: { tone: 'warn', text: '自签名', tip: '签名有效,但公钥不在受信任列表里' },
+  Unsigned: { tone: 'neutral', text: '未签名', tip: '作者未对该包签名。市场当前允许未签名的包上架' },
   None: { tone: 'neutral', text: '未签名', tip: '作者未对该包签名。市场当前允许未签名的包上架' },
 };
 

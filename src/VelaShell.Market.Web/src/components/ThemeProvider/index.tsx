@@ -28,6 +28,9 @@ export default function ThemeProvider({ children }: PropsWithChildren) {
 
   return (
     <ConfigProvider
+      // antd 默认在两个汉字的按钮中间插一个空格,于是「登录」「重填」渲染成「登 录」「重 填」,
+      // 与站内其余按钮的字距对不上。
+      button={{ autoInsertSpace: false }}
       theme={{
         algorithm: dark ? antdTheme.darkAlgorithm : antdTheme.defaultAlgorithm,
         token: dark ? themeTokens.dark : themeTokens.light,

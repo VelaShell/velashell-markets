@@ -1,5 +1,5 @@
 import { Brand, ThemeProvider, ThemeSwitch, ThemeSync, UserMenu } from '@/components';
-import { appName, repositoryUrl, version } from '@/configs';
+import { appName, docsUrl, marketRepositoryUrl, repositoryUrl, version } from '@/configs';
 import { getProfile } from '@/services/me';
 import { getUser } from '@/utils/auth';
 import { getNavTheme } from '@/utils/theme';
@@ -68,10 +68,10 @@ export const layout: RunTimeLayoutConfig = ({ initialState }) => ({
         {appName} · web {version}
       </span>
       <span style={{ display: 'inline-flex', gap: 18 }}>
-        <a href={`${repositoryUrl}/blob/main/docs/security-pipeline.md`} target="_blank" rel="noreferrer noopener">
+        <a href={`${marketRepositoryUrl}/blob/main/docs/security-pipeline.md`} target="_blank" rel="noreferrer noopener">
           安全流水线
         </a>
-        <a href={`${repositoryUrl}#readme`} target="_blank" rel="noreferrer noopener">
+        <a href={`${docsUrl}#readme`} target="_blank" rel="noreferrer noopener">
           开发者文档
         </a>
         <a href={repositoryUrl} target="_blank" rel="noreferrer noopener">
