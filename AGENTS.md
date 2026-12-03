@@ -2,6 +2,21 @@
 
 > 给 AI 代理与新加入者的操作约定。**动手之前先读完本文件,以及它指向的文档。**
 
+## 零、红线速查
+
+> 最容易被漏掉的硬规则:动手前逐条对照,提交前再对一遍。细则见后文各节,与后文冲突时以后文为准。
+
+1. **提交信息与 PR 描述不附加 AI 工具署名**:不加 `Co-Authored-By: Claude …`,也不加 `🤖 Generated with Claude Code` 之类的行。
+2. **改了行为、接口、配置项、命令行、构建流程或版本纪律,必须同时在 velashell-docs 提 PR**(`zh/` 与 `en/` 一起改,两个 PR 正文互相引用);本仓库 `docs/` 是唯一没并入 velashell-docs 的例外,七篇仍在本地,改行为照旧改它,但不要新建别的文档目录。
+3. **隔离桶 `vpx-quarantine` 永不对外可读**:任何改动都不许让未过检的包出现在 `vpx-public`,失败路径上不许「顺手放行」;改流水线前先读 `docs/security-pipeline.md` 与 `docs/architecture.md`。
+4. **本仓库是资源服务器**:只验令牌、不发令牌,本地开发要先把 velashell-identity 起起来。插件契约、`.vpx` 容器格式、签名与信任模型以 velashell-docs 为准,这里只描述商店侧实现。
+5. **改 `src/VelaShell.Market.Web` 之前先读它自己的 AGENTS.md**:Bun 加 Umi Max;每个 `useRequest` 都要写 `formatResult: keepResult`;颜色走 `--market-*` 变量;需要登录的页面用 `RequireAuth` wrapper。前端检查用 `bun run typecheck` 与 `bun run prettier`。
+6. **改了商店的接口或审核规则,要同步改 velashell-docs 的 `zh|en/cli/cli.md` 与 `zh|en/templates/publishing.md`**。
+7. **镜像名是 `velashell/market-api` 与 `velashell/market-web`**(与认证服务共用 Harbor 项目,所以第二段带 `market-` 前缀);api 由 SDK 直接产出、没有 Dockerfile,改了后端要重跑 `build/Publish-Images.ps1`;web 用 `build/web.Dockerfile`。
+8. **本仓库没有 CI**:提交前自己在本地跑 `dotnet build VelaShell.Market.slnx` 与 `dotnet test VelaShell.Market.slnx`。
+9. **密钥与连接串只放 `.env`(已被 .gitignore 忽略),要改默认值就改 `.env.example`**,不要把真实值提交进库。
+10. **`dev` 上没有未合并的 PR 时,一律直接在 `dev` 提交,并从 `dev` 创建 PR 合并到 `main`**,不要为此另开 `feat/xxx` / `fix/xxx` 分支;PR 描述写明主要改动,以及是否涉及文档(涉及则附文档链接)。
+
 ## 一、开工前必读:velashell-docs
 
 VelaShell 生态的**全部文档**集中在一个仓库:
@@ -79,8 +94,8 @@ dotnet test  VelaShell.Market.slnx
 ### ⚠️ 本仓库的 docs/ 尚未并入 velashell-docs
 
 其余仓库的文档已于 2026-08-30 集中到 velashell-docs,**本仓库的 `docs/` 是唯一的例外**,
-六篇(`api.md`、`architecture.md`、`deployment.md`、`deployment-nas-frp.md`、
-`identity-integration.md`、`security-pipeline.md`)仍在本地。
+七篇(`api.md`、`architecture.md`、`deployment.md`、`deployment-nas-frp.md`、
+`identity-integration.md`、`images.md`、`security-pipeline.md`)仍在本地。
 
 在它们迁走之前:
 - 改本仓库的行为,**照旧改本地 `docs/`**;
@@ -100,3 +115,4 @@ dotnet test  VelaShell.Market.slnx
 ### 提交约束
 
 - **所有提交信息与 PR 描述都不要附加 Claude Code 等 AI 工具的作者信息** —— 不加 `Co-Authored-By: Claude …` 行,也不加 `🤖 Generated with Claude Code` 之类的署名。VelaShell 下所有仓库一致适用。
+- **`dev` 分支上没有未合并的 PR 时,提交与建 PR 都走 `dev`**:直接在 `dev` 上提交,再从 `dev` 创建 PR 合并到 `main`,无需另开分支来合并。只有 `dev` 上已经有未合并的 PR、需要并行处理另一件独立的事时,才按 `feat/xxx` / `fix/xxx` 另开分支(`xxx` 为简短英文描述,不许用中文)。
