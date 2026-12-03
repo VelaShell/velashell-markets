@@ -1,5 +1,7 @@
 # Agent Guide(Umi Max + Ant Design Pro)
 
+> 仓库通用约定(文档同步、红线速查、提交约束)见仓库根目录的 [`AGENTS.md`](../../AGENTS.md);本文件只写前端专属内容。
+
 本文件面向在 `src/VelaShell.Market.Web` 里工作的编码工具。架构与约定取自 `deeplogic.datacollector.webui`,除非另有要求,一律沿用既有模式。
 
 ## 仓库事实
