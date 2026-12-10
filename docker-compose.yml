@@ -193,6 +193,13 @@ services:
       - GitHubOidc__Enabled=${TRUSTED_PUBLISHING:-false}
       - GitHubOidc__Audience=${TRUSTED_PUBLISHING_AUDIENCE:-velashell-market}
       - GitHubOidc__ApiToken=${TRUSTED_PUBLISHING_GITHUB_TOKEN:-}
+      # 销售分成:插件作者自己收款、按比例欠平台佣金,商店只记账(docs/sales.md)。默认关。
+      # 开了之后从节点一停,上报就全部 503 —— 账要两个节点都写稳才算数,见 docs/deployment.md。
+      - Sales__Enabled=${SALES_ENABLED:-false}
+      - Sales__PeriodUtcOffsetHours=${SALES_PERIOD_UTC_OFFSET_HOURS:-0}
+      - Sales__CloseGraceMinutes=${SALES_CLOSE_GRACE_MINUTES:-60}
+      - Sales__ClockSkewSeconds=${SALES_CLOCK_SKEW_SECONDS:-300}
+      - Sales__ReportsPerMinute=${SALES_REPORTS_PER_MINUTE:-120}
     ports:
       - "8080:8080"
     extra_hosts:

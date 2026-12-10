@@ -26,6 +26,12 @@ VelaShell.PluginSdk             .vpx 容器与 plugin.json —— 与宿主同�
 | `plugins` | **插件 id 本身** | `Tags`、`OwnerSubject`、`DisplayName+Summary+Id` 文本索引 |
 | `plugin.versions` | ObjectId | **唯一** `PluginId+Version`、`Status+UploadedAt` |
 | `plugin.reviews` | ObjectId | **唯一** `PluginId+Subject` |
+| `sales.orders` | `{插件 id}:{订单号}` | `PluginId+CreatedAt`、`PluginId+Lines.StatementId` |
+| `sales.rates` | `{插件 id}:{生效时刻的 unix 秒}` | 无 |
+| `sales.reporters` | **公钥指纹**(kid) | `PluginId` |
+| `sales.statements` | `{插件 id}:{账期 yyyy-MM}:{币种}` | `PluginId+Period`、`Status+Period` |
+
+`sales.*` 四个只在销售分成启用时才会用到,见下面「销售分成」。
 
 三条不变量刻意交给**唯一索引**而不是应用层"先查再写":并发下那种检查必然有窗口,
 而一旦破了(同版本两份包、同一人多条评价、同 id 两个插件),数据没法自动修回来。
@@ -55,6 +61,29 @@ Quarantined ──检测──▶ Scanning ──┬─ 通过 ─────�
 只存原文,渲染在读取时做(`MarkdownRenderer`)。存 HTML 等于把一次转义失误永久固化进数据库,
 而且以后想换渲染器都换不动。安全上两道:Markdig 关掉 HTML 直通,再对产物做白名单清洗
 (`javascript:` / `data:` 之类的 scheme 与内联事件处理器)。
+
+## 销售分成
+
+插件作者自己收款,按比例欠平台佣金;商店只记账。对接与运维见 [sales.md](sales.md),这里只说数据怎么放。
+
+```
+plugins ─┬─ sales.reporters   上报公钥:谁有权替这个插件报账
+         ├─ sales.rates       比例历史:只增不改
+         ├─ sales.orders      一张订单一个文档,账行(销售、退款)内嵌在里面
+         │       │ 账行的 StatementId
+         │       ▼
+         └─ sales.statements  结算单:building → issued → settled
+```
+
+- **四个集合都没有唯一索引,判重全靠 `_id`。** 主键由业务键拼成,重复上报、重复出单直接撞主键。
+  kid 由公钥算出,所以一把公钥不可能登记给两个插件。
+- **每次记账是一次单文档原子写**,不用多文档事务:销售与它的全部退款在同一个文档里,「累计退款不超过原价」
+  一次带条件的更新就守住了。
+- **账行只增不改。** 唯一会后补的是 `StatementId`(归哪张单),而且只补一次 —— 一行因此不可能进两张单。
+- **出单先给账行盖章,再数盖了章的行。** 合计只在 `building` 时写一次;断在任何一步,重出一次就补完。
+- **写要落稳才算数。** 这四个集合不跟随 Mongo 的默认值:副本集上写多数节点 + 日志(5 秒超时)、读多数;
+  单机上写一个节点 + 日志(单机的「多数」不等日志落盘)。等不到就报 503,不应答成功。
+- 记账时刻一律取商店时钟,不取上报方说的时间。
 
 ## 已实现的运维动作
 
