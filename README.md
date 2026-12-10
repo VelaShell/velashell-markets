@@ -110,4 +110,5 @@ docs/                                 架构、安全流水线、身份对接
 - [架构与数据模型](docs/architecture.md)
 - [安全检测流水线](docs/security-pipeline.md)
 - [API 一览](docs/api.md)
+- [销售分成](docs/sales.md)(可选,默认关闭)
 - [统一认证(OIDC)](docs/identity-integration.md)

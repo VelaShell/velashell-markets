@@ -26,7 +26,7 @@ export function usePagedTable<TItem, TFilters extends object>(
   const [page, setPage] = useState(1);
   const [size, setSize] = useState(initialSize);
 
-  const { data, loading, refresh } = useRequest(() => fetcher({ ...filters, page, size }), {
+  const { data, loading, error, refresh } = useRequest(() => fetcher({ ...filters, page, size }), {
     formatResult: keepResult,
     refreshDeps: [filters, page, size],
     // 审核端点带 skipErrorHandler,失败会抛到这里。列表页要的是"空表 + 不炸",
@@ -55,6 +55,8 @@ export function usePagedTable<TItem, TFilters extends object>(
     rows: data?.items ?? [],
     total: data?.total ?? 0,
     loading,
+    /** 这一次没取到。空表与「没取到」长得一样,要区分的页面看它。 */
+    error,
     filters,
     setFilters,
     reload: refresh,

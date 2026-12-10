@@ -1,16 +1,19 @@
 import { PageShell } from '@/components';
+import { useSalesEnabled } from '@/hooks';
 import { useModel } from '@umijs/max';
 import { Result, Tabs } from 'antd';
 import PluginsPanel from './components/PluginsPanel';
 import QueuePanel from './components/QueuePanel';
 import ReviewsPanel from './components/ReviewsPanel';
+import SalesPanel from './components/SalesPanel';
 
 /**
- * 审核台。三件事分三个页签:
+ * 审核台。每件事一个页签:
  *
  * - **隔离队列**:检测判为"需人工复核"的包,放行或驳回。
  * - **插件治理**:下架 / 恢复 / 强制下架 / 清空违规描述。
  * - **评价治理**:隐藏或彻底删除违规评价。
+ * - **销售分成**:比例、上报密钥、结算单。商店启用了才有。
  *
  * 是不是审核员直接读 initialState —— 那份结论本来就来自服务端的 /me。
  * 早先这里会先打一次 /moderation/queue 当探针,靠 403 判断权限:多一次请求不说,
@@ -20,7 +23,10 @@ import ReviewsPanel from './components/ReviewsPanel';
 export default function ModerationPage() {
   const { initialState } = useModel('@@initialState');
 
-  if (!initialState?.currentUser?.isModerator) {
+  const isModerator = !!initialState?.currentUser?.isModerator;
+  const salesEnabled = useSalesEnabled(isModerator);
+
+  if (!isModerator) {
     return <Result status="403" title="没有审核权限" subTitle="审核员名单由部署方在 Auth:ModeratorSubjects 中配置(compose 的 MODERATOR_SUBJECT)。" />;
   }
 
@@ -34,6 +40,7 @@ export default function ModerationPage() {
           { key: 'queue', label: '隔离队列', children: <QueuePanel /> },
           { key: 'plugins', label: '插件治理', children: <PluginsPanel /> },
           { key: 'reviews', label: '评价治理', children: <ReviewsPanel /> },
+          ...(salesEnabled ? [{ key: 'sales', label: '销售分成', children: <SalesPanel /> }] : []),
         ]}
       />
     </PageShell>

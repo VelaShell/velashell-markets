@@ -9,6 +9,7 @@ using Serilog;
 using VelaShell.Market.Api.Endpoints;
 using VelaShell.Market.Api.Options;
 using VelaShell.Market.Api.Services;
+using VelaShell.Market.Api.Services.Sales;
 using VelaShell.Market.Infrastructure.Persistence;
 using VelaShell.Market.Infrastructure.Scanning;
 using VelaShell.Market.Infrastructure.Storage;
@@ -31,6 +32,8 @@ builder.Services.Configure<ForwardedHeadersOptions>(options =>
 builder.Services.Configure<ClamAvOptions>(builder.Configuration.GetSection(ClamAvOptions.SectionName));
 builder.Services.Configure<MarketAuthOptions>(builder.Configuration.GetSection(MarketAuthOptions.SectionName));
 builder.Services.Configure<GitHubOidcOptions>(builder.Configuration.GetSection(GitHubOidcOptions.SectionName));
+builder.Services.Configure<SalesOptions>(builder.Configuration.GetSection(SalesOptions.SectionName));
+SalesOptions sales = builder.Configuration.GetSection(SalesOptions.SectionName).Get<SalesOptions>() ?? new();
 
 // ---- 身份认证:资源服务器姿态 ------------------------------------------------
 // 市场自己不发令牌,只验统一认证服务(独立仓库 velashell-identity)签发的 JWT:
@@ -184,6 +187,9 @@ builder.Services.AddHostedService<QuarantineJanitor>();
 builder.Services.AddHostedService<StorageInitializer>();
 // 播种排在存储初始化之后:它要往隔离桶里写东西,桶得先存在。默认关闭,见 Market:SeedDemoData。
 builder.Services.AddHostedService<DemoDataSeeder>();
+// 销售分成的记账时刻一律取自它(市场时钟),不取上报方说的时间;测试里换成假时钟。
+builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddSales(sales);
 
 builder.Services.AddCors(options => options.AddDefaultPolicy(policy =>
     policy.WithOrigins(auth.AllowedOrigins).AllowAnyHeader().AllowAnyMethod()));
@@ -224,5 +230,6 @@ if (gitHubOidc.Enabled)
 }
 app.MapReviewEndpoints();
 app.MapModerationEndpoints();
+app.MapSales(sales);
 
 await app.RunAsync();

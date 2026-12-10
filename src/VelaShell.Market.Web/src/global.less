@@ -2032,3 +2032,70 @@ body {
     display: none;
   }
 }
+
+/* ---- 销售分成 -------------------------------------------------------------- */
+
+.sales-amount {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.sales-amount-negative {
+  color: var(--danger);
+}
+
+.sales-row-negative > .ant-table-cell {
+  background: var(--danger-soft);
+}
+
+.sales-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 12px;
+}
+
+.sales-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 14px 16px;
+  border: 1px solid var(--hairline);
+  border-radius: 11px;
+  background: var(--surface-alt);
+}
+
+.sales-stat-title {
+  font-size: 13px;
+  color: var(--ink-2);
+}
+
+.sales-stat-row {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  font-size: 12px;
+  color: var(--ink-3);
+}
+
+.sales-stat-row b {
+  font-size: 20px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.sales-stat-empty {
+  font-size: 20px;
+  color: var(--ink-3);
+}
+
+.sales-stat-note {
+  margin-top: auto;
+  font-size: 12px;
+  color: var(--ink-3);
+}
+
+.sales-failures {
+  margin: 4px 0 8px;
+  padding-inline-start: 20px;
+}

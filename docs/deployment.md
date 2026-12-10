@@ -84,6 +84,7 @@ docker compose up -d --build
 | `MODERATOR_SUBJECT` | 留空则审核台无人可进,待复核的包会一直停在隔离区 |
 | `BOOTSTRAP_PASSWORD` | 建完首个账号后清空,并到页面上改掉初始口令 |
 | `SEED_DEMO_DATA` | 保持 `false` |
+| `SALES_ENABLED` | 可选,默认 `false`。`true` 时开放销售分成,见下面[「销售分成」](#四销售分成可选)一节 |
 | `TRUSTED_PUBLISHING` | 可选。`true` 时开放可信发布(GitHub Actions 凭 OIDC 令牌推新版本,见 `api.md`)。API 容器需能出网访问 `token.actions.githubusercontent.com`(验令牌)与 `api.github.com`(登记时查仓库 id);`TRUSTED_PUBLISHING_AUDIENCE` 必须与 CI 申请令牌时的 audience 一致 |
 
 域名统一到 HTTPS 之后,compose 里 api 服务的 `Auth__Authority` 可以直接删掉 ——
@@ -95,7 +96,7 @@ docker compose up -d --build
 1. **反向代理与 TLS**:`web` 容器只监听 80,`identity` 只监听 8080(映射到 7020)。
    前面套一层 Caddy / nginx / Traefik 终止 TLS,并把 `client_max_body_size` 放到 512MB
    以上 —— 插件包最大就是这个量级。
-2. **备份**:`mongodb_master_data`(主节点的业务数据 **与账号**)、`minio-data`(**正式桶里的包**)、
+2. **备份**:`mongodb_master_data`(主节点的业务数据 **与账号**,开了销售分成的话**账也在里面**)、`minio-data`(**正式桶里的包**)、
    `identity-keys`(**令牌签名密钥**)。隔离桶可以不备份 —— 里面的东西按定义还没被证明无害。
    密钥丢了不会丢数据,但所有人会被登出,而且这事没有补救办法,只能重新登录。
    注意副本集里的从节点是主节点的副本,**不是备份** —— 误删的文档会同步删到从节点上去。
@@ -193,7 +194,28 @@ docker compose up -d --force-recreate
 "没通过检测的包绝不进正式桶"这条不变量就是靠物理分桶保证的,
 指向同一个桶等于把整条安全流水线架空。
 
-## 四、常见故障
+## 四、销售分成(可选)
+
+插件作者自己收款、按比例欠平台佣金,商店替双方记账。**默认关闭**;怎么启用、怎么对接、每月怎么出单见 [sales.md](sales.md)。
+
+| 配置 | `.env` | 默认 | 说明 |
+| --- | --- | --- | --- |
+| `Sales:Enabled` | `SALES_ENABLED` | `false` | 总开关。关掉之后账还在库里,上报会得到 404 并一直重试 |
+| `Sales:PeriodUtcOffsetHours` | `SALES_PERIOD_UTC_OFFSET_HOURS` | `0` | 按哪个时区切自然月,整数小时,-12 到 14。`8` 就是按东八区的月初月末。启用前定好;改了只影响之后新出的单 |
+| `Sales:CloseGraceMinutes` | `SALES_CLOSE_GRACE_MINUTES` | `60` | 账期结束后再等多少分钟才许出单,不小于 5 |
+| `Sales:ClockSkewSeconds` | `SALES_CLOCK_SKEW_SECONDS` | `300` | 上报的时间戳与商店时钟最多差多少秒,大于 0 |
+| `Sales:ReportsPerMinute` | `SALES_REPORTS_PER_MINUTE` | `120` | 每分钟最多上报几次,大于 0。按插件 + 来源地址 + 公钥分开计 |
+
+启用时这几个值写错,API **直接起不来**,日志里写着是哪一个。
+
+上线前要知道的三件事:
+
+1. **数据库少一个节点就停收。** 账要主、从两个节点都写进日志才算数,所以从节点停着时上报全部回 503(每条约等 5 秒),
+   审核台的写操作也一样。上报方会自己重试,从节点恢复就通了,不丢不重。用单机 Mongo 没有这个问题,代价是账只有一份。
+2. **机器的时钟要准。** 入账时刻、比例、账期都按商店时钟算;偏差超过 `ClockSkewSeconds`,上报全部 401。
+3. **账要备份。** 都在 `velashell-market` 库 `sales.` 开头的四个集合里。
+
+## 五、常见故障
 
 | 现象 | 多半是 |
 | --- | --- |
@@ -205,4 +227,7 @@ docker compose up -d --force-recreate
 | 所有服务卡在 `waiting for mongo to be healthy` | Mongo 开了鉴权但健康检查或连接串的凭据不对;老卷没有 root 账号,见上面第二之二节 |
 | 重启 identity 后所有人被登出 | `identity-keys` 卷没挂上,密钥每次重新生成 |
 | 前端能开但列表空 | 正常 —— 市场里还没有已发布的插件。想看效果就打开 `SEED_DEMO_DATA` |
+| API 启动即退出,日志里有一句 `Sales:` 开头的报错 | 销售分成的配置写错了,按日志改 |
+| 销售上报一律 503 `ledger_busy` | Mongo 的从节点停着(或整个库不可用)。把它起起来,上报方会自己补上 |
+| 销售上报一律 401 `timestamp_out_of_window` | 两边有一台机器的时钟不准,对照应答里的 `serverTime` |
 | `docker compose build api` 报找不到 `VelaShell.PluginSdk` | 没跑 `build/Sync-VelaShellSdk.ps1`,`./packages` 是空的 |

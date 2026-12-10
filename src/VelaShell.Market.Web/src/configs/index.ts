@@ -3,6 +3,7 @@
  * 页面里不再散落魔法数字与写死的文案(参考架构的 src/configs/**)。
  */
 export * from './market';
+export * from './sales';
 
 export const appName = 'VelaShell 插件市场';
 

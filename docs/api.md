@@ -43,6 +43,16 @@
 | GET | `/api/me/trusted-publishing` | 商店的可信发布设置:`enabled` / `audience` / `uploadPath`。「我的插件」页据此决定露不露登记入口 |
 | POST | `/api/me/trusted-publishers` | 给自己的一个或多个插件登记可信发布者,`{ "pluginIds": [...], "repository": "owner/repo", "workflow": "release.yml", "environment": "market" }`(`environment` 可选)。商店向 GitHub 查出仓库的数字 id 存下;返回 `added` / `skipped`(重复或已达上限)。未启用可信发布时 404 |
 | DELETE | `/api/plugins/{id}/trusted-publishers/{publisherId}` | 移除一条可信发布者。仅拥有者 |
+| GET | `/api/me/sales/settings` | 商店有没有开销售分成:`{ "enabled": … }`。没开时也在,「我的插件」页据此决定露不露「销售」入口 |
+
+下面四个只在 `Sales:Enabled=true` 时才挂载,**仅拥有者或审核员**(否则 403;没有这个插件 404):
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| GET | `/api/plugins/{pluginId}/sales/summary` | 销售概览:`rateBps` 现在的比例(**没设过是 `null`**,与设成 0 是两回事)、`nextRate` 约好还没生效的下一条、`activeKeyIds` 可用公钥的指纹、`open` 还没进结算单的合计、`payable` 已出未付的结算单合计。后两个都按币种分开 |
+| GET | `/api/plugins/{pluginId}/sales/orders` | 订单与账行,新的在前。`open`:`true` 只看还有账行没进结算单的,`false` 只看其余的(全进了单,或已作废),不填都看;`page`/`size` |
+| GET | `/api/plugins/{pluginId}/sales/statements` | 结算单列表,账期近的在前;`page`/`size` |
+| GET | `/api/plugins/{pluginId}/sales/statements/{statementId}` | 一张结算单与它收的账行(账行分页,`page`/`size`)。别的插件的单 404 |
 
 ## 可信发布(GitHub Actions OIDC 令牌,`GitHubOidc:Enabled=true` 时才挂载)
 
@@ -60,6 +70,14 @@ curl -sS --fail-with-body -H "Authorization: Bearer $token" -F "file=@my.plugin-
 ```
 
 工作流需要 `permissions: id-token: write`。
+
+## 销售上报(`Sales:Enabled=true` 时才挂载)
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| POST | `/api/plugins/{pluginId}/sales/events` | 作者的收款服务器上报一次销售或退款。不用登录,靠 `X-Vela-Key-Id` / `X-Vela-Timestamp` / `X-Vela-Signature` 三个头里的签名认人。请求体最大 16 KiB,按插件 + 来源地址 + 公钥限流(超出 429,带 `Retry-After`) |
+
+请求体、签名算法、返回码与重试规则见 [sales.md](sales.md)。
 
 ## 审核员(`Auth:ModeratorSubjects`)
 
@@ -80,8 +98,26 @@ curl -sS --fail-with-body -H "Authorization: Bearer $token" -F "file=@my.plugin-
 | GET | `/api/moderation/reviews` | 评价治理列表(含已隐藏) |
 | POST | `/api/moderation/reviews/{id}/hide` / `unhide` / `purge` | 隐藏 / 取消隐藏 / 彻底删除,`hide` 与 `purge` 要 `{ "reason": "…" }` |
 
+销售分成的审核台(`Sales:Enabled=true` 时才挂载):
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| GET | `/api/moderation/sales/plugins` | 登记过公钥或设过比例的插件一览:比例(没设过是 `null`)、公钥数、还没进结算单的合计。不分页 |
+| GET | `/api/moderation/sales/plugins/{pluginId}/reporters` | 上报公钥(含已吊销):`maxActive` 与 `items`。只给指纹,不给公钥原文 |
+| POST | `/api/moderation/sales/plugins/{pluginId}/reporters` | 登记一把公钥,`{ "label": "…", "publicKeyPem": "…" }`。还没有生效的比例、已登记过、可用的满 4 把时 409 |
+| POST | `/api/moderation/sales/plugins/{pluginId}/reporters/{keyId}/revoke` | 吊销一把公钥,`{ "reason": "…" }` 必填。不可恢复 |
+| GET | `/api/moderation/sales/plugins/{pluginId}/rates` | 比例历史,生效晚的在前。`currentRateBps` 没有生效的时是 `null` |
+| POST | `/api/moderation/sales/plugins/{pluginId}/rates` | 新增一条比例,`{ "rateBps": 0–10000, "effectiveFrom": unix 秒, "note": "…" }`。`rateBps` 是万分之一;`effectiveFrom` 不填就是立即,填了要晚于现在、不超过一年。只增不改 |
+| POST | `/api/moderation/sales/plugins/{pluginId}/orders/void` | 作废一张还没进结算单的订单,`{ "orderRef": "…", "reason": "…" }` 都必填。不可恢复;原因插件作者看得到。已作废或已进单 409 |
+| POST | `/api/moderation/sales/statements` | 给一个过完的账期出结算单,`{ "period": "yyyy-MM" }`,一次出全部插件的。可重入。返回 `period` / `completed`(这次出完的)/ `failures`(没出成的与原因)/ `statements`(这个账期现有的全部)。没到时候 409 `period_not_closed`,`notBefore` 是最早可出的时刻 |
+| GET | `/api/moderation/sales/statements` | 结算单列表,可按 `period`、`status`(`building` / `issued` / `settled`)筛;`page`/`size` |
+| POST | `/api/moderation/sales/statements/{id}/settle` | 标记已收到款,`{ "paymentRef": "…", "note": "…" }`,`paymentRef` 必填。不可撤销。没有这张单 404 `statement_not_found`;409:`statement_not_issued` 还没出完、`statement_already_settled` 已标过、`statement_totals_mismatch` 合计与账行对不上(处理办法见 [sales.md](sales.md)) |
+
 ## 几个刻意的约定
 
+- **销售金额一律是最小货币单位的整数**(字段后缀 `Minor`,人民币就是分),比例一律是万分之一(`rateBps`),没有小数。
+- 需登录的销售端点(`settings` 除外)在数据库不可用时回 **503 `ledger_busy`**,而不是 500。写操作遇到它表示**不确定写没写进去**:
+  刷新看一眼,没生效再做一次。重做是安全的,已经生效的会被拒。
 - **插件 id、版本、apiLevel、minHostVersion、hostMode 一律取自包内的 `plugin.json`**,任何接口都不接受手填 —— 否则展示的和实际装的能对不上。
 - **版本号的规则与先后一律以 SDK 的 `SemanticVersion` 为准**(与宿主、`vela-plugin` 同一份实现)。
   上传时 `version` / `minHostVersion` / `minSdkVersion` 都要能被它解析(比 SDK 清单正则严:`1.0.0-beta.01`、
