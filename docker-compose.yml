@@ -1,9 +1,8 @@
 # VelaShell 插件市场的完整编排。
 #
-#   docker compose up -d          # 数据库 + 对象存储 + 病毒引擎 + 统一认证 + API + 前端
+#   docker compose up -d --build  # Web 构建前需先生成 dist/；认证服务独立部署。
 #
-# 一次性准备(SDK 还没发到 nuget.org 之前):
-#   pwsh ./build/Sync-VelaShellSdk.ps1       # 把 VelaShell 的 SDK 包打进 ./packages
+# 一次性准备：
 #   cp .env.example .env                     # 改掉 Mongo / MinIO 的默认凭据
 #
 # 端口:API 8080 / 前端 8000 / 统一认证 7020 / MinIO 9000(控制台 9001)/ Mongo 副本集 27017-27019 / clamd 3310
@@ -139,12 +138,9 @@ services:
   # 然后本仓库经 host.docker.internal 连过去 —— 见下面 api 的 Auth__Authority。
 
   api:
-    # 镜像不再由 compose 构建:`dotnet publish -t:PublishContainer` 产出它,
-    # 见 build/Publish-Images.ps1。没先发布过的话这里会去 Docker Hub 拉一个不存在的镜像。
-    #
-    # 默认值是**本机发布出来的那个名字**,开发机上 `docker compose up -d` 直接命中。
-    # 从 Harbor 拉着跑的机器在 .env 里写:
-    #   MARKET_API_IMAGE=harbor.easilynet.top/velashell/market-api:latest
+    build:
+      context: .
+      dockerfile: src/VelaShell.Market.Api/Dockerfile
     image: ${MARKET_API_IMAGE:-velashell/market-api:latest}
     container_name: market-api
     restart: unless-stopped
@@ -206,11 +202,6 @@ services:
       - "host.docker.internal:host-gateway"
 
   web:
-    # 前端是 nginx + dist,不是 .NET 工程,SDK 容器发布管不着它 —— build/web.Dockerfile 保留。
-    # image 与 build 同时写:compose 构建出来的标签就是下面这个,与
-    # build/Publish-Images.ps1 产出的**完全同名**,所以两条路不会留下两份对不上的产物。
-    # 保留 build 节是为了 VS 的 F5(dcproj 靠它先构建前端镜像)。
-    # api 没有这一节 —— 它根本没有 Dockerfile,镜像只能由发布脚本产出。
     build:
       context: ./src/VelaShell.Market.Web
       dockerfile: ../../build/web.Dockerfile

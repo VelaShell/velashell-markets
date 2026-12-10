@@ -4,13 +4,8 @@
     产出插件市场的两个自建镜像(api / web),按需导出成 tar 或推到镜像仓库。
 
 .DESCRIPTION
-    两个镜像的来路**不一样**,这是本脚本存在的主要理由:
-
-      api   .NET 工程 → 由 SDK 的容器发布直接产出(`dotnet publish -t:PublishContainer`),
-            仓库里没有 api 的 Dockerfile。镜像名、基础镜像、非 root 用户、暴露端口
-            全写在 src/VelaShell.Market.Api/VelaShell.Market.Api.csproj 的「容器」段里。
-      web   nginx + dist,不是 .NET 工程,SDK 容器发布管不着 → 仍走 build/web.Dockerfile。
-            而且 dist/ 由**本机** `bun run build` 产出、镜像只做分发,所以 web 要先打包。
+    api 使用 src/VelaShell.Market.Api/Dockerfile,构建上下文是仓库根目录。
+    web 使用 build/web.Dockerfile,上下文是前端项目,dist/ 由本机 bun run build 产出。
 
     compose 里两个服务都只写 `image:`、没有 `build:` —— 构建入口只有这一个脚本,
     不会出现"脚本打的镜像"与"compose 顺手打的镜像"两份对不上的产物。
@@ -23,7 +18,7 @@
 
 .PARAMETER Service
     要重建的服务,可多选:api / web。默认两个都做。
-    只改了前端时 -Service web,省掉一遍 dotnet publish。
+    只改了前端时 -Service web,跳过 api 构建。
 
 .PARAMETER Tag
     镜像标签,默认 latest。想并存多个版本时才传,例如 -Tag 2026-09-11。
@@ -33,8 +28,7 @@
 
 .PARAMETER Registry
     镜像仓库地址,默认 harbor.easilynet.top。它只是个默认值 —— **不给 -Push 就不会推**。
-    推之前先 `docker login harbor.easilynet.top`:api 走 SDK、web 走 docker push,
-    两者都读同一份 ~/.docker/config.json 里的凭据。
+    推之前先 docker login harbor.easilynet.top。
 
 .PARAMETER Push
     推到 -Registry。最终地址是 <Registry>/<镜像名>:<Tag>,即默认
@@ -58,7 +52,7 @@
     (api 不受影响 —— 它的基础镜像在 mcr.microsoft.com,那边是通的。)
 
 .PARAMETER NoCache
-    web 的构建不用缓存。对 api 无效:SDK 容器发布的增量由 MSBuild 自己管。
+    web 的构建不用缓存。不影响 api。
 
 .PARAMETER Configuration
     api 的编译配置,默认 Release。
@@ -170,21 +164,16 @@ function Write-Step {
 # ---------------------------------------------------------------- 目录
 
 # Repository 要与 compose 的 image: 以及目标机上的部署文件对得上。
-# api 的那一份同时也写在 csproj 的 ContainerRepository 里 —— 这里传参覆盖它,
-# 好让 -Tag / -Registry 这些开关只在一处生效;两边的默认值要保持一致。
-#
 # 第一段 velashell 是 **Harbor 上的项目名**(harbor.easilynet.top/velashell/...),
 # 认证等别的服务也在同一个项目里,所以第二段带 market- 前缀把自己认出来。
-# 项目名变了就得三处一起改:这里、csproj、compose。
 $Catalog = [ordered]@{
     api = @{
-        Kind       = 'dotnet'
         Repository = 'velashell/market-api'
         TarName    = 'velashell-market-api.tar.gz'
-        Project    = 'src/VelaShell.Market.Api/VelaShell.Market.Api.csproj'
+        Context    = '.'
+        Dockerfile = 'src/VelaShell.Market.Api/Dockerfile'
     }
     web = @{
-        Kind       = 'docker'
         Repository = 'velashell/market-web'
         TarName    = 'velashell-market-web.tar'
         Context    = 'src/VelaShell.Market.Web'
@@ -211,24 +200,12 @@ if ($SkipLocal -and 'web' -in $targets) {
 
 # ---------------------------------------------------------------- 前置检查
 
-if ('api' -in $targets -and -not (Get-Command dotnet -ErrorAction SilentlyContinue)) {
-    throw '找不到 dotnet。api 的镜像是 SDK 直接出的,没有 Dockerfile 可以退而求其次。'
+if (-not (Get-Command docker -ErrorAction SilentlyContinue)) {
+    throw '找不到 docker,先装 Docker Desktop 或把 docker 加进 PATH。'
 }
+docker info --format '{{.ServerVersion}}' *> $null
+if ($LASTEXITCODE -ne 0) { throw 'docker 守护进程没响应,先把 Docker Desktop 起起来。' }
 
-# web 无论去哪都要 docker(它是 docker build 出来的);api 只有在要推本机时才需要。
-if (('web' -in $targets) -or (-not $SkipLocal)) {
-    if (-not (Get-Command docker -ErrorAction SilentlyContinue)) {
-        throw '找不到 docker,先装 Docker Desktop 或把 docker 加进 PATH。'
-    }
-    docker info --format '{{.ServerVersion}}' *> $null
-    if ($LASTEXITCODE -ne 0) {
-        throw 'docker 守护进程没响应,先把 Docker Desktop 起起来。'
-    }
-}
-
-# 镜像里留个来路标记,目标机上 `docker inspect` 能查到是哪次构建的。
-# api 那边 created 标签 SDK 自动会打;source / revision 两条要 PublishRepositoryUrl=true
-# 才放行 —— SDK 把它当作"作者同意把仓库信息写进产物"的显式开关,不给就静默不打。
 $stamp = Get-Date -Format 'yyyy-MM-ddTHH:mm:ssK'
 $commit = ''
 if (Get-Command git -ErrorAction SilentlyContinue) {
@@ -282,27 +259,13 @@ if ('web' -in $targets) {
 
 # ---------------------------------------------------------------- 二、构建
 
-function Publish-DotnetImage {
-    <#
-        SDK 容器发布。三个去向各要跑一趟:给了 ContainerArchiveOutputPath 就只写归档、
-        给了 ContainerRegistry 就只推远端,都不给才推本机镜像库 —— 三者互斥。
-        编译只发生在第一趟,后面两趟是增量命中,只多花打层/传输的时间。
-    #>
-    param(
-        [Parameter(Mandatory)][hashtable]$Svc,
-        [string]$ExtraProperty
-    )
-    $publishArgs = @(
-        'publish', $Svc.Project,
-        '-c', $Configuration,
-        '-t:PublishContainer',
-        '--nologo',
-        "-p:ContainerRepository=$($Svc.Repository)",
-        "-p:ContainerImageTag=$Tag"
-    )
-    if ($commit) { $publishArgs += @('-p:PublishRepositoryUrl=true', "-p:SourceRevisionId=$commit") }
-    if ($ExtraProperty) { $publishArgs += $ExtraProperty }
-    Invoke-Native -FilePath 'dotnet' -Arguments $publishArgs
+function Build-ApiImage {
+    param([string]$Image, [string[]]$Destination)
+    $api = $Catalog.api
+    $buildArgs = @('build', '--file', $api.Dockerfile, '--tag', $Image,
+        '--build-arg', "BUILD_CONFIGURATION=$Configuration", '--label', "org.opencontainers.image.created=$stamp")
+    if ($commit) { $buildArgs += @('--label', "org.opencontainers.image.revision=$commit") }
+    Invoke-Native -FilePath 'docker' -Arguments ($buildArgs + $Destination + $api.Context)
 }
 
 $built = [System.Collections.Generic.List[object]]::new()
@@ -313,10 +276,8 @@ foreach ($name in $targets) {
 
     if (-not $SkipLocal) {
         Write-Step "构建 $image"
-        if ($svc.Kind -eq 'dotnet') {
-            # LocalRegistry=Docker 钉在 csproj 里:这台机器上除了 Docker Desktop 还有 WSL 的
-            # 容器存储,让 SDK 自己探测会挑中后者,镜像就进了 `docker images` 看不见的地方。
-            Publish-DotnetImage -Svc $svc
+        if ($name -eq 'api') {
+            Build-ApiImage -Image $image -Destination '--load'
         }
         else {
             $buildArgs = @(
@@ -346,23 +307,34 @@ foreach ($name in $targets) {
 
 if ($Archive) {
     foreach ($item in $built) {
-        $svc = $Catalog[$item.Service]
         $tarPath = Join-Path $OutputDir $item.TarName
         Write-Step "导出 $($item.Image) -> $($item.TarName)"
 
-        if ($svc.Kind -eq 'dotnet') {
-            # SDK 按镜像名建目录:velashell/market-api 会落成 <dir>/velashell/market-api.tar.gz。
-            # 目标机上的部署目录要的是扁平文件名,所以先导到临时目录再搬平。
-            $staging = Join-Path ([System.IO.Path]::GetTempPath()) ('vela-img-' + [guid]::NewGuid().ToString('N'))
-            New-Item -ItemType Directory -Path $staging -Force | Out-Null
+        if ($item.Service -eq 'api') {
+            $stage = Join-Path $OutputDir ([guid]::NewGuid().ToString('N'))
+            $tar = "$stage.tar"
+            $gzip = "$stage.tar.gz"
             try {
-                Publish-DotnetImage -Svc $svc -ExtraProperty "-p:ContainerArchiveOutputPath=$staging"
-                $produced = Get-ChildItem -Path $staging -Recurse -File -Filter '*.tar.gz' | Select-Object -First 1
-                if (-not $produced) { throw "SDK 说导出成功,但 $staging 下没有 .tar.gz。" }
-                Move-Item -LiteralPath $produced.FullName -Destination $tarPath -Force
+                if ($SkipLocal) {
+                    # --output 是 CSV;路径可能包含逗号。
+                    $dest = 'type=docker,"dest=' + $tar.Replace('"', '""') + '"'
+                    Build-ApiImage -Image $item.Image -Destination @('--output', $dest)
+                }
+                else {
+                    Invoke-Native -FilePath 'docker' -Arguments @('save', '--output', $tar, $item.Image)
+                }
+                $source = [IO.File]::OpenRead($tar)
+                try {
+                    $file = [IO.File]::Create($gzip)
+                    try {
+                        $zip = [IO.Compression.GZipStream]::new($file, [IO.Compression.CompressionMode]::Compress)
+                        try { $source.CopyTo($zip) } finally { $zip.Dispose() }
+                    } finally { $file.Dispose() }
+                } finally { $source.Dispose() }
+                Move-Item -LiteralPath $gzip -Destination $tarPath -Force
             }
             finally {
-                Remove-Item -Recurse -Force $staging -ErrorAction SilentlyContinue
+                Remove-Item -LiteralPath $tar, $gzip -Force -ErrorAction SilentlyContinue
             }
         }
         else {
@@ -385,8 +357,8 @@ if ($Push) {
         $remote = "$registryHost/$($svc.Repository):$Tag"
         Write-Step "推送 -> $remote"
 
-        if ($svc.Kind -eq 'dotnet') {
-            Publish-DotnetImage -Svc $svc -ExtraProperty "-p:ContainerRegistry=$registryHost"
+        if ($SkipLocal) {
+            Build-ApiImage -Image $remote -Destination '--push'
         }
         else {
             Invoke-Native -FilePath 'docker' -Arguments @('tag', $item.Image, $remote)

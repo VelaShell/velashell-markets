@@ -12,7 +12,7 @@
 4. **本仓库是资源服务器**:只验令牌、不发令牌,本地开发要先把 velashell-identity 起起来。插件契约、`.vpx` 容器格式、签名与信任模型以 velashell-docs 为准,这里只描述商店侧实现。
 5. **改 `src/VelaShell.Market.Web` 之前先读它自己的 AGENTS.md**:Bun 加 Umi Max;每个 `useRequest` 都要写 `formatResult: keepResult`;颜色走 `--market-*` 变量;需要登录的页面用 `RequireAuth` wrapper。前端检查用 `bun run typecheck` 与 `bun run prettier`。
 6. **改了商店的接口或审核规则,要同步改 velashell-docs 的 `zh|en/cli/cli.md` 与 `zh|en/templates/publishing.md`**。
-7. **镜像名是 `velashell/market-api` 与 `velashell/market-web`**(与认证服务共用 Harbor 项目,所以第二段带 `market-` 前缀);api 由 SDK 直接产出、没有 Dockerfile,改了后端要重跑 `build/Publish-Images.ps1`;web 用 `build/web.Dockerfile`。
+7. **镜像名是 `velashell/market-api` 与 `velashell/market-web`**。API 用 `src/VelaShell.Market.Api/Dockerfile`,构建上下文是仓库根目录;web 继续用 `build/web.Dockerfile`,上下文是 `src/VelaShell.Market.Web`。
 8. **本仓库没有 CI**:提交前自己在本地跑 `dotnet build VelaShell.Market.slnx` 与 `dotnet test VelaShell.Market.slnx`。
 9. **密钥与连接串只放 `.env`(已被 .gitignore 忽略),要改默认值就改 `.env.example`**,不要把真实值提交进库。
 10. **`dev` 上没有未合并的 PR 时,一律直接在 `dev` 提交,并从 `dev` 创建 PR 合并到 `main`**,不要为此另开 `feat/xxx` / `fix/xxx` 分支;PR 描述写明主要改动,以及是否涉及文档(涉及则附文档链接)。
@@ -67,15 +67,12 @@ VelaShell 生态的**全部文档**集中在一个仓库:
 cp .env.example .env      # 至少改掉 MONGO_ROOT_PASSWORD
 $env:SEED_DEMO_DATA='true'
 $env:ASPNETCORE_ENVIRONMENT='Development'
-pwsh ./build/Publish-Images.ps1   # api 没有 Dockerfile,镜像是 SDK 直接出的
-docker compose up -d              # compose 不构建 api,只跑
+pwsh ./build/Publish-Images.ps1   # 打包前端并构建本地镜像
+docker compose up -d
 dotnet run --project src/VelaShell.Market.Api
 ```
 
-改了后端代码不重跑发布脚本的话,`docker compose up -d` 起的还是旧镜像。
-镜像的一切(名字、基础镜像、非 root 用户、暴露端口)只在
-`src/VelaShell.Market.Api/VelaShell.Market.Api.csproj` 的「容器」段里定义;
-搬运与推 Harbor 见 `docs/images.md`。镜像名是 `velashell/market-api` 与 `velashell/market-web`
+只改后端时,从仓库根目录执行 `docker compose up -d --build api`。用 Compose 重建 web 前,先在前端目录执行 `bun install` 与 `bun run build`。搬运与推 Harbor 见 `docs/images.md`。镜像名是 `velashell/market-api` 与 `velashell/market-web`
 —— 第一段是 Harbor 上的项目名(`harbor.easilynet.top/velashell`),与认证服务共用,
 所以第二段要带 `market-` 前缀。部署机用 `.env` 的 `MARKET_API_IMAGE` / `MARKET_WEB_IMAGE`
 指向远端镜像,不必改 compose。
