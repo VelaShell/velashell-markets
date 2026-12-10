@@ -280,9 +280,6 @@ cp .env.example .env
 ## 七、NAS:起服务
 
 ```bash
-# SDK 还没发到 nuget.org 之前:先把本地包打进 ./packages
-pwsh ./build/Sync-VelaShellSdk.ps1
-
 # 前端在本机打包(镜像只装 dist/,见 build/web.Dockerfile)
 cd src/VelaShell.Market.Web && bun install && bun run build && cd -
 

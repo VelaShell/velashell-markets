@@ -22,18 +22,13 @@ cp .env.example .env      # 至少改掉 MONGO_ROOT_PASSWORD
 # 起全套,并播三个演示插件 —— 它们会**真的走一遍检测流水线**后才出现在首页
 $env:SEED_DEMO_DATA='true'
 $env:ASPNETCORE_ENVIRONMENT='Development'
-# 先出镜像。api 的镜像由 .NET SDK 直接产出(仓库里没有 api 的 Dockerfile),
-# web 仍是 nginx + dist,两个都由这个脚本管。
+# 发布脚本先用 Bun 打包前端,再构建本机镜像。
 pwsh ./build/Publish-Images.ps1
 
 docker compose up -d
 ```
 
-**api 的镜像不再由 compose 构建** —— 改了后端代码之后要先
-`pwsh ./build/Publish-Images.ps1 -Service api`,`docker compose up -d` 不会替你重新构建。
-镜像名、基础镜像、非 root 用户与暴露端口只写在
-`src/VelaShell.Market.Api/VelaShell.Market.Api.csproj` 的「容器」段里。
-搬运与推仓库(Harbor)见 [docs/images.md](docs/images.md)。
+也可以从仓库根目录执行 `docker compose up -d --build api` 重建并启动 API。API 使用 `src/VelaShell.Market.Api/Dockerfile`,构建上下文是仓库根目录。用 Compose 构建 web 前要先生成 `dist/`(见下文)。搬运与推仓库(Harbor)见 [docs/images.md](docs/images.md)。
 
 浏览、搜索、看详情不需要登录;上传、评价、审核要登录。第一次进来先去
 <http://localhost:7020/account/register> 注册一个账号,登录后那一页会显示你的 `sub` ——
@@ -60,9 +55,7 @@ cd src/VelaShell.Market.Web && bun install && bun run dev   # 前端(代理到 8
 ```
 
 `.vpx` 解析用的是 NuGet 上的 `VelaShell.PluginSdk`(版本钉在 `Directory.Packages.props`)。
-早先"同级目录有 VelaShell 仓库就改引用本地工程"的那个开关已经没有了 —— 于是
-**宿主机构建与容器构建拿到的是同一个包**,这在 api 改用 SDK 容器发布(镜像在宿主机上编译)
-之后尤其要紧:那条路本来最容易把本机的临时改动烤进镜像。
+宿主机和容器构建都还原同一版本的包。
 
 前端用 bun,仓库里只有 `bun.lock`,没有 package-lock.json。**前端不在容器里打包**:
 `build/web.Dockerfile` 只把 `dist/` 装进 nginx 镜像,所以在没跑过打包的机器上
@@ -89,7 +82,7 @@ src/
     ├── src/components/            主题(Provider / Sync / Switch)、插件图标、签名与状态标签、检测报告
     └── src/pages/                 浏览 / 详情 / 发布 / 我的上传 / 我的插件 / 审核台
 tests/VelaShell.Market.Tests/         静态检测器的地面真值用例
-build/                                Dockerfile 与 SDK 同步脚本
+build/                                web Dockerfile 与镜像发布脚本
 docs/                                 架构、安全流水线、身份对接
 ```
 

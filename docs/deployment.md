@@ -9,9 +9,10 @@
 ## 一、本机看效果(最短路径)
 
 ```powershell
-# 1) 一次性:把 VelaShell 的插件 SDK 打进本地包源
-#    容器构建看不到同级的 VelaShell 仓库,只能走 NuGet;SDK 发到 nuget.org 之后这步可省。
-pwsh ./build/Sync-VelaShellSdk.ps1
+# 1) 先生成 web 镜像需要的 dist/
+Push-Location src/VelaShell.Market.Web
+bun install && bun run build
+Pop-Location
 
 # 2) 一次性:复制环境变量样例,至少把 MONGO_ROOT_PASSWORD 改掉
 cp .env.example .env
@@ -42,7 +43,7 @@ docker compose up -d --build
    演示插件会停在隔离区并按 30s、60s、90s… 退避重试(最多六次,累计约 10 分钟),
    而**不会**被误判为有害。等它就绪后自动发布。
    进度看 `docker compose logs -f clamav`。
-2. **API 镜像首次构建**要拉 .NET 11 preview 的 SDK 镜像(约 1GB)。
+2. **API 镜像首次构建**要拉 Dockerfile 指定的 SDK 与运行时镜像。
 
 想跳过等待,可以先关掉病毒扫描看界面(检测报告里会明确记一条"引擎被关闭"的告警):
 
@@ -230,4 +231,4 @@ docker compose up -d --force-recreate
 | API 启动即退出,日志里有一句 `Sales:` 开头的报错 | 销售分成的配置写错了,按日志改 |
 | 销售上报一律 503 `ledger_busy` | Mongo 的从节点停着(或整个库不可用)。把它起起来,上报方会自己补上 |
 | 销售上报一律 401 `timestamp_out_of_window` | 两边有一台机器的时钟不准,对照应答里的 `serverTime` |
-| `docker compose build api` 报找不到 `VelaShell.PluginSdk` | 没跑 `build/Sync-VelaShellSdk.ps1`,`./packages` 是空的 |
+| `docker compose build api` 报找不到 `VelaShell.PluginSdk` | 检查构建环境能否访问 NuGet 并还原 `Directory.Packages.props` 指定的版本 |
