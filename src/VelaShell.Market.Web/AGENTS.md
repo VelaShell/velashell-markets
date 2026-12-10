@@ -31,14 +31,14 @@ bun run prettier     # 全量格式化
 
 ```
 config/           config.ts(Umi 配置)、routes.ts(路由即菜单)、proxy.ts、defaultSettings.ts(ProLayout 外观)
-types/            按服务域拆分的全局 .d.ts;命名空间 MarketAPI / MeAPI / ReviewsAPI / UploadsAPI / ModerationAPI
+types/            按服务域拆分的全局 .d.ts;命名空间 MarketAPI / MeAPI / ReviewsAPI / UploadsAPI / ModerationAPI / SalesAPI
 public/scripts/   loading.js —— 首屏占位,跑在打包产物之外
 src/app.tsx       rootContainer(主题)、getInitialState(当前用户)、layout(ProLayout 运行期配置)
 src/access.ts     权限:signedIn / canModerate,由 initialState.currentUser 推导
 src/configs/      应用常量:分页大小、排序项、状态到标签的映射、渐变色、storage key
 src/components/   通用组件 + 统一出口 index.ts;页面一律从 `@/components` 取
-src/hooks/        跨页面复用的状态机(usePagedTable)
-src/services/     按域划分的接口层:market / me / reviews / uploads / moderation
+src/hooks/        跨页面复用的状态机(usePagedTable)与功能开关(useSalesEnabled)
+src/services/     按域划分的接口层:market / me / reviews / uploads / moderation / sales
 src/utils/        theme(主题存储)、auth(OIDC)、format(展示格式化)、request(useRequest 的坑)
 src/pages/        浏览 / 详情 / 发布 / 我的上传 / 我的插件 / 审核台 / 回调 / 404
 src/global.less   页面容器、市场特有样式、Markdown 排版;颜色一律走 CSS 变量

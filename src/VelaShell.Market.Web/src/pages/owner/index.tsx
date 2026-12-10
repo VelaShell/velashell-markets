@@ -1,12 +1,14 @@
 import { App, Button, Drawer, Empty, Form, Input, Skeleton, Space, Table, Tooltip, Typography } from 'antd';
-import { EditOutlined, ReloadOutlined, SafetyCertificateOutlined } from '@ant-design/icons';
+import { EditOutlined, PayCircleOutlined, ReloadOutlined, SafetyCertificateOutlined } from '@ant-design/icons';
 import { getMyPlugins, getTrustedPublishingSettings, updatePlugin } from '@/services/me';
 import { history, useRequest } from '@umijs/max';
 
 import { Chip, PageShell } from '@/components';
+import SalesDrawer from './components/SalesDrawer';
 import TrustedPublishersDrawer from './components/TrustedPublishersDrawer';
 import { formatDateTime } from '@/utils/format';
 import { keepResult } from '@/utils/request';
+import { useSalesEnabled } from '@/hooks';
 import { useState } from 'react';
 
 /**
@@ -29,6 +31,10 @@ export default function OwnerPage() {
   // 存 id 而不是对象:登记 / 移除后列表刷新,抽屉要跟着拿到新的那份。
   const [trustedId, setTrustedId] = useState<string | null>(null);
   const trustedPlugin = items.find((p) => p.id === trustedId) ?? null;
+
+  // 销售分成同理:商店没启用就没有按钮。
+  const salesEnabled = useSalesEnabled();
+  const [salesPlugin, setSalesPlugin] = useState<MeAPI.MyPlugin | null>(null);
 
   const { run: save, loading: saving } = useRequest((values: MeAPI.PluginPatch) => updatePlugin(editing!.id, values), {
     manual: true,
@@ -122,7 +128,7 @@ export default function OwnerPage() {
             { title: '更新于', dataIndex: 'updatedAt', width: 180, render: formatDateTime },
             {
               title: '',
-              width: trustedEnabled ? 200 : 90,
+              width: (trustedEnabled ? 200 : 90) + (salesEnabled ? 90 : 0),
               render: (_, row) => (
                 <Space size={0}>
                   <Button type="link" icon={<EditOutlined />} onClick={() => openEditor(row)}>
@@ -131,6 +137,11 @@ export default function OwnerPage() {
                   {trustedEnabled && (
                     <Button type="link" icon={<SafetyCertificateOutlined />} onClick={() => setTrustedId(row.id)}>
                       可信发布
+                    </Button>
+                  )}
+                  {salesEnabled && (
+                    <Button type="link" icon={<PayCircleOutlined />} onClick={() => setSalesPlugin(row)}>
+                      销售
                     </Button>
                   )}
                 </Space>
@@ -165,6 +176,8 @@ export default function OwnerPage() {
       </Drawer>
 
       {trustedSettings && <TrustedPublishersDrawer plugin={trustedPlugin} allPlugins={items} settings={trustedSettings} onClose={() => setTrustedId(null)} onChanged={refresh} />}
+
+      <SalesDrawer plugin={salesPlugin} onClose={() => setSalesPlugin(null)} />
     </PageShell>
   );
 }

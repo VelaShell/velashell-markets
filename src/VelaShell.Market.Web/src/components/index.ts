@@ -10,6 +10,7 @@ export { default as PageShell } from './PageShell';
 export { default as PipelineStrip } from './PipelineStrip';
 export { default as PluginIcon } from './PluginIcon';
 export { default as RequireAuth } from './RequireAuth';
+export * from './Sales';
 export { default as SignatureTag } from './SignatureTag';
 export { default as StatusTag } from './StatusTag';
 export { default as ThemeProvider } from './ThemeProvider';

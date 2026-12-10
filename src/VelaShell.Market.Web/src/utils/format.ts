@@ -62,3 +62,44 @@ export function formatCompact(value?: number | null): string {
   if (value < 1000000) return `${(value / 1000).toFixed(value < 10000 ? 1 : 0)}k`;
   return `${(value / 1000000).toFixed(1)}M`;
 }
+
+/**
+ * 最小货币单位的整数 → 给人看的金额。
+ *
+ * 一个主单位等于多少最小单位由币种说了算(有的没有小数,有的是三位),所以问 Intl,不写死 100。
+ * 小数点是在数字串上点出来的,不做除法:钱不能经过浮点。
+ */
+export function formatMinor(minor: number, currency: string): string {
+  const formatter = new Intl.NumberFormat('zh-CN', { style: 'currency', currency });
+  const fraction = formatter.resolvedOptions().maximumFractionDigits ?? 2;
+  const digits = String(Math.abs(minor)).padStart(fraction + 1, '0');
+  const point = digits.length - fraction;
+  const decimal = fraction > 0 ? `${digits.slice(0, point)}.${digits.slice(point)}` : digits;
+  return formatter.format(`${minor < 0 ? '-' : ''}${decimal}` as Intl.StringNumericLiteral);
+}
+
+/** 万分之一 → 百分比:1000 → 10%,1250 → 12.5%。 */
+export function formatBps(bps: number): string {
+  const whole = Math.trunc(bps / 100);
+  const fraction = String(bps % 100)
+    .padStart(2, '0')
+    .replace(/0+$/, '');
+  return fraction ? `${whole}.${fraction}%` : `${whole}%`;
+}
+
+/** 分成比例。没设过显示「未设」—— 显示成 0% 会让人以为说好了不分成。 */
+export function formatRate(bps: number | null): string {
+  return bps === null ? '未设' : formatBps(bps);
+}
+
+/**
+ * 百分比文字 → 万分之一:「12.5」→ 1250。不在 0–100 之间或多于两位小数时返回 null。
+ *
+ * 按字符拆开算,不乘 100:浮点里 0.29 * 100 是 28.999999999999996。
+ */
+export function percentToBps(text: string): number | null {
+  const match = /^(\d{1,3})(?:\.(\d{1,2}))?$/.exec(text.trim());
+  if (!match) return null;
+  const bps = Number(match[1]) * 100 + Number((match[2] ?? '').padEnd(2, '0'));
+  return bps <= 10000 ? bps : null;
+}
