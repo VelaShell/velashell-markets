@@ -53,6 +53,7 @@
     <PackageReference Include="EasilyNET.Mongo" />
     <PackageReference Include="EasilyNET.WebCore" />
     <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" />
+    <PackageReference Include="Microsoft.Bcl.Cryptography" />
     <PackageReference Include="Swashbuckle.AspNetCore" />
     <PackageReference Include="Serilog.AspNetCore" />
     <PackageReference Include="Markdig" />
