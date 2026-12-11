@@ -1,8 +1,10 @@
+using System.Net;
 using Amazon.S3;
 using Amazon.S3.Model;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
+using VelaShell.Market.Domain;
 
 namespace VelaShell.Market.Infrastructure.Storage;
 
@@ -72,9 +74,28 @@ public sealed class PackageStorage(
     /// <summary>
     /// 检测通过:把对象从隔离桶复制进正式桶,再删掉隔离桶里的那份。
     /// 顺序不能反 —— 先删后复制的话,中途失败就永久丢包了。
+    /// <para>
+    /// 版本带图标的话一起搬。图标**先复制、最后才删**:包一旦从隔离桶消失就没法重来了,
+    /// 所以它前面的每一步失败都必须能原样再走一遍。
+    /// </para>
     /// </summary>
-    public async Task PromoteAsync(string key, CancellationToken cancellationToken = default)
+    public async Task PromoteAsync(PluginVersion version, CancellationToken cancellationToken = default)
     {
+        string key = version.ObjectKey;
+        string? iconKey = IconKeyOf(version);
+        if (iconKey is not null)
+        {
+            await s3.CopyObjectAsync(new CopyObjectRequest
+            {
+                SourceBucket = _options.QuarantineBucket,
+                SourceKey = iconKey,
+                DestinationBucket = _options.PublicBucket,
+                DestinationKey = iconKey,
+                // 隔离桶里一律是 octet-stream,放行了才给真正的类型。
+                MetadataDirective = S3MetadataDirective.REPLACE,
+                ContentType = "image/png"
+            }, cancellationToken).ConfigureAwait(false);
+        }
         await s3.CopyObjectAsync(new CopyObjectRequest
         {
             SourceBucket = _options.QuarantineBucket,
@@ -83,14 +104,32 @@ public sealed class PackageStorage(
             DestinationKey = key
         }, cancellationToken).ConfigureAwait(false);
         await s3.DeleteObjectAsync(_options.QuarantineBucket, key, cancellationToken).ConfigureAwait(false);
+        if (iconKey is not null)
+        {
+            await s3.DeleteObjectAsync(_options.QuarantineBucket, iconKey, cancellationToken).ConfigureAwait(false);
+        }
         logger.LogInformation("Promoted {Key} from quarantine to the public bucket.", key);
+    }
+
+    /// <summary>打开正式桶里的图标;对象不在(刚被撤回)时返回 null。</summary>
+    public async Task<Stream?> OpenPublicIconAsync(string pluginId, string version, string sha256, CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            GetObjectResponse response = await s3.GetObjectAsync(_options.PublicBucket, BuildIconKey(pluginId, version, sha256), cancellationToken).ConfigureAwait(false);
+            return response.ResponseStream;
+        }
+        catch (AmazonS3Exception ex) when (ex.StatusCode == HttpStatusCode.NotFound)
+        {
+            return null;
+        }
     }
 
     /// <summary>删除隔离桶里的对象(拒收包过了保留期,或上传中途失败的清理)。</summary>
     public Task DeleteQuarantineAsync(string key, CancellationToken cancellationToken = default) =>
         s3.DeleteObjectAsync(_options.QuarantineBucket, key, cancellationToken);
 
-    /// <summary>删除正式桶里的对象(版本被撤回)。</summary>
+    /// <summary>删除正式桶里的对象(版本被撤回)。一个版本有几个对象见 <see cref="KeysOf" />。</summary>
     public Task DeletePublicAsync(string key, CancellationToken cancellationToken = default) =>
         s3.DeleteObjectAsync(_options.PublicBucket, key, cancellationToken);
 
@@ -123,4 +162,19 @@ public sealed class PackageStorage(
     /// <summary>对象键的约定:<c>&lt;插件id&gt;/&lt;版本&gt;/&lt;文件名&gt;</c>。隔离桶与正式桶用同一个键,搬运即原样复制。</summary>
     public static string BuildObjectKey(string pluginId, string version) =>
         $"{pluginId}/{version}/{pluginId}-{version}.vpx";
+
+    /// <summary>
+    /// 图标的对象键。与包放在同一个版本目录下,并带上内容哈希 ——
+    /// 同一个版本重传换了图,键也跟着变,不会拿新键读到旧图。
+    /// </summary>
+    public static string BuildIconKey(string pluginId, string version, string sha256) =>
+        $"{pluginId}/{version}/icon-{sha256}.png";
+
+    /// <summary>这个版本的图标键,没有图标时为 null。</summary>
+    public static string? IconKeyOf(PluginVersion version) =>
+        version.IconSha256 is { } sha256 ? BuildIconKey(version.PluginId, version.Version, sha256) : null;
+
+    /// <summary>这个版本在对象存储里的全部对象:包,以及(如果有)图标。删的时候一个都不能漏。</summary>
+    public static IReadOnlyList<string> KeysOf(PluginVersion version) =>
+        IconKeyOf(version) is { } icon ? [version.ObjectKey, icon] : [version.ObjectKey];
 }

@@ -150,7 +150,7 @@ export default function DetailRail({ plugin, latest, related }: { plugin: Market
           <h3 className="rail-title">{related?.byAuthor?.length ? '同一作者的其他插件' : '标签相近的插件'}</h3>
           {relatedItems.map((item) => (
             <div className="rail-related" key={item.id} onClick={() => history.push(`/plugins/${item.id}`)}>
-              <PluginIcon id={item.id} name={item.displayName} size={34} />
+              <PluginIcon id={item.id} name={item.displayName} iconUrl={item.iconUrl} size={34} />
               <span className="rail-related-text">
                 <b>{item.displayName}</b>
                 <span>{item.summary || item.excerpt || item.id}</span>

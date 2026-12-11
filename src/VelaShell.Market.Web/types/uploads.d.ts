@@ -40,6 +40,8 @@ declare namespace UploadsAPI {
     /** new=新版本 / reupload=覆盖隔离区里那次 / published=已发布(传上去只会 409)。 */
     versionState: 'new' | 'reupload' | 'published';
     ownerName?: string | null;
+    /** 包里有 icon.png 但不合格时的原因。不影响上传,只是图标用不上。 */
+    iconProblem?: string | null;
   };
 
   type MyUpload = {

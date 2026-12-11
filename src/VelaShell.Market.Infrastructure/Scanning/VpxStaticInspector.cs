@@ -13,12 +13,14 @@ namespace VelaShell.Market.Infrastructure.Scanning;
 /// <param name="Info">容器头信息(格式非法时为空)。</param>
 /// <param name="EntryCount">条目数。</param>
 /// <param name="UnpackedBytes">解压后总字节数。</param>
+/// <param name="Icon">包根目录的图标;没有或不合格时为空。</param>
 public sealed record VpxInspection(
     IReadOnlyList<ScanFinding> Findings,
     PluginManifest? Manifest,
     VpxPackageInfo? Info,
     int EntryCount,
-    long UnpackedBytes);
+    long UnpackedBytes,
+    PackageIcon? Icon = null);
 
 /// <summary>
 /// <c>.vpx</c> 的结构化静态检查。分四层,每层都可能直接判死:
@@ -295,7 +297,14 @@ public static class VpxStaticInspector
             }
         }
 
-        return new(findings, manifest, info, archive.Entries.Count, unpacked);
+        // 图标:不合格只提示,不影响放行 —— 判成 Warning 会把整个包推去人工复核,为一张图不值得。
+        PackageIcon? icon = PackageIcon.Read(archive, out string? iconProblem);
+        if (iconProblem is not null)
+        {
+            findings.Add(new("ICON_IGNORED", ScanSeverity.Info, iconProblem, PackageIcon.FileName));
+        }
+
+        return new(findings, manifest, info, archive.Entries.Count, unpacked, icon);
     }
 
     /// <summary>

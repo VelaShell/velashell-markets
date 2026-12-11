@@ -69,7 +69,7 @@ export default function PluginDetailPage() {
 
       <header className="detail-head">
         <div className="detail-head-left">
-          <PluginIcon id={data.id} name={data.displayName} size={72} />
+          <PluginIcon id={data.id} name={data.displayName} iconUrl={data.iconUrl} size={72} />
           <div className="detail-titles">
             <div className="detail-title-row">
               <h1>{data.displayName}</h1>

@@ -96,7 +96,10 @@ public static class OwnerEndpoints
             return Results.NotFound(new { error = "该版本不存在或未处于已发布状态。" });
         }
 
-        await storage.DeletePublicAsync(found.ObjectKey, cancellationToken).ConfigureAwait(false);
+        foreach (string key in PackageStorage.KeysOf(found))
+        {
+            await storage.DeletePublicAsync(key, cancellationToken).ConfigureAwait(false);
+        }
         await db.Versions.UpdateOneAsync(v => v.Id == found.Id,
             Builders<PluginVersion>.Update.Set(v => v.Status, PluginVersionStatus.Withdrawn),
             cancellationToken: cancellationToken).ConfigureAwait(false);
@@ -106,11 +109,7 @@ public static class OwnerEndpoints
                                                 .Find(v => v.PluginId == id && v.Status == PluginVersionStatus.Published)
                                                 .ToListAsync(cancellationToken).ConfigureAwait(false);
         PluginVersion? latest = remaining.OrderByDescending(v => v.Version, SemanticVersion.TextComparer).FirstOrDefault();
-        await db.Plugins.UpdateOneAsync(p => p.Id == id, Builders<Plugin>.Update
-                                                         .Set(p => p.LatestVersion, latest?.Version)
-                                                         .Set(p => p.LatestApiLevel, latest?.ApiLevel)
-                                                         .Set(p => p.LatestMinHostVersion, latest?.MinHostVersion)
-                                                         .Set(p => p.UpdatedAt, DateTime.UtcNow),
+        await db.Plugins.UpdateOneAsync(p => p.Id == id, PluginLatest.Follow(latest).Set(p => p.UpdatedAt, DateTime.UtcNow),
             cancellationToken: cancellationToken).ConfigureAwait(false);
         return Results.NoContent();
     }

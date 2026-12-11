@@ -35,6 +35,7 @@ declare namespace ModerationAPI {
     id: string;
     displayName: string;
     summary?: string;
+    iconUrl?: string | null;
     ownerSubject: string;
     ownerName?: string;
     latestVersion?: string;

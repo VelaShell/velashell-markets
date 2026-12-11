@@ -13,6 +13,7 @@ declare namespace MeAPI {
     id: string;
     displayName: string;
     summary?: string;
+    iconUrl?: string | null;
     descriptionMarkdown: string;
     tags: string[];
     homepage?: string;
