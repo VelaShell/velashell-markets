@@ -309,6 +309,7 @@ public static class ModerationEndpoints
                 p.Id,
                 p.DisplayName,
                 p.Summary,
+                iconUrl = PluginEndpoints.IconUrl(p),
                 p.OwnerSubject,
                 p.OwnerName,
                 p.LatestVersion,
@@ -419,6 +420,18 @@ public static class ModerationEndpoints
                 logger.LogError(ex, "强制下架 {PluginId} 时删除对象 {Key} 失败。", pluginId, version.ObjectKey);
                 failures.Add(version.ObjectKey);
             }
+            if (PackageStorage.IconKeyOf(version) is { } iconKey)
+            {
+                try
+                {
+                    await storage.DeletePublicAsync(iconKey, cancellationToken).ConfigureAwait(false);
+                }
+                catch (Exception ex)
+                {
+                    logger.LogError(ex, "强制下架 {PluginId} 时删除图标 {Key} 失败。", pluginId, iconKey);
+                    failures.Add(iconKey);
+                }
+            }
             await db.Versions.UpdateOneAsync(v => v.Id == version.Id,
                 Builders<PluginVersion>.Update.Set(v => v.Status, PluginVersionStatus.Withdrawn),
                 cancellationToken: cancellationToken).ConfigureAwait(false);
@@ -432,16 +445,13 @@ public static class ModerationEndpoints
             cancellationToken: cancellationToken).ConfigureAwait(false);
 
         await db.Plugins.UpdateOneAsync(p => p.Id == pluginId,
-            Builders<Plugin>.Update
-                            .Set(p => p.IsUnlisted, true)
-                            .Set(p => p.UnlistedReason, reason.Reason)
-                            .Set(p => p.UnlistedAt, DateTime.UtcNow)
-                            // 已发布版本一个都不剩了,展示信息必须跟着清空,
-                            // 否则插件页还挂着一个下载即 404 的"最新版本"。
-                            .Set(p => p.LatestVersion, null)
-                            .Set(p => p.LatestApiLevel, null)
-                            .Set(p => p.LatestMinHostVersion, null)
-                            .Set(p => p.UpdatedAt, DateTime.UtcNow),
+            // 已发布版本一个都不剩了,展示信息必须跟着清空,
+            // 否则插件页还挂着一个下载即 404 的"最新版本"。
+            PluginLatest.Follow(null)
+                        .Set(p => p.IsUnlisted, true)
+                        .Set(p => p.UnlistedReason, reason.Reason)
+                        .Set(p => p.UnlistedAt, DateTime.UtcNow)
+                        .Set(p => p.UpdatedAt, DateTime.UtcNow),
             cancellationToken: cancellationToken).ConfigureAwait(false);
 
         logger.LogWarning("审核员 {Moderator} 强制下架插件 {PluginId}:删除 {Deleted} 个已发布版本、封停 {Blocked} 个待检版本,原因:{Reason}",

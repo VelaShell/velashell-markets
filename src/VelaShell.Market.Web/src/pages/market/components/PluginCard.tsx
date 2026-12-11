@@ -12,7 +12,7 @@ export default function PluginCard({ plugin }: { plugin: MarketAPI.PluginSummary
   return (
     <article className="plugin-card" onClick={() => history.push(`/plugins/${plugin.id}`)}>
       <div className="plugin-card-head">
-        <PluginIcon id={plugin.id} name={plugin.displayName} size={44} />
+        <PluginIcon id={plugin.id} name={plugin.displayName} iconUrl={plugin.iconUrl} size={44} />
         <div className="plugin-card-headtext">
           {/* title 兜住被省略号截掉的长名字 —— 插件名经常比卡片宽。 */}
           <span className="plugin-card-name" title={plugin.displayName}>

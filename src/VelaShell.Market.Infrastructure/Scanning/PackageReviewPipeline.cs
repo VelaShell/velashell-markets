@@ -195,6 +195,11 @@ public sealed class PackageReviewWorker(
         }
         report.Findings.Sort((a, b) => b.Severity.CompareTo(a.Severity));
 
+        if (report.Verdict is ScanVerdict.Passed or ScanVerdict.NeedsReview)
+        {
+            await QuarantineIconAsync(db, storage, version, inspection.Icon, cancellationToken).ConfigureAwait(false);
+        }
+
         switch (report.Verdict)
         {
             case ScanVerdict.Passed:
@@ -214,11 +219,30 @@ public sealed class PackageReviewWorker(
         }
     }
 
+    /// <summary>
+    /// 把取出来的图标放到隔离桶里、包的旁边,并记在版本上。这时它还**没有公开**:
+    /// 要等 <see cref="PublishAsync" />(自动放行或审核员放行)才与包一起搬进正式桶。
+    /// </summary>
+    private static async Task QuarantineIconAsync(MarketDbContext db, PackageStorage storage, PluginVersion version,
+        PackageIcon? icon, CancellationToken cancellationToken)
+    {
+        version.IconSha256 = icon?.Sha256;
+        if (icon is not null)
+        {
+            using var png = new MemoryStream(icon.Png);
+            await storage.PutQuarantineAsync(PackageStorage.BuildIconKey(version.PluginId, version.Version, icon.Sha256), png, cancellationToken)
+                         .ConfigureAwait(false);
+        }
+        await db.Versions.UpdateOneAsync(v => v.Id == version.Id,
+            Builders<PluginVersion>.Update.Set(v => v.IconSha256, version.IconSha256),
+            cancellationToken: cancellationToken).ConfigureAwait(false);
+    }
+
     /// <summary>通过检测:搬桶 → 落版本元数据 → 更新插件条目的"最新版本"。</summary>
     public static async Task PublishAsync(MarketDbContext db, PackageStorage storage, PluginVersion version,
         VpxInspection inspection, ScanReport report, CancellationToken cancellationToken)
     {
-        await storage.PromoteAsync(version.ObjectKey, cancellationToken).ConfigureAwait(false);
+        await storage.PromoteAsync(version, cancellationToken).ConfigureAwait(false);
 
         UpdateDefinition<PluginVersion> update = Builders<PluginVersion>.Update
             .Set(v => v.Status, PluginVersionStatus.Published)
@@ -249,11 +273,7 @@ public sealed class PackageReviewWorker(
                                                 .Find(v => v.PluginId == version.PluginId && v.Status == PluginVersionStatus.Published)
                                                 .ToListAsync(cancellationToken).ConfigureAwait(false);
         PluginVersion latest = published.OrderByDescending(v => v.Version, SemanticVersion.TextComparer).First();
-        UpdateDefinition<Plugin> pluginUpdate = Builders<Plugin>.Update
-            .Set(p => p.LatestVersion, latest.Version)
-            .Set(p => p.LatestApiLevel, latest.ApiLevel)
-            .Set(p => p.LatestMinHostVersion, latest.MinHostVersion)
-            .Set(p => p.UpdatedAt, DateTime.UtcNow);
+        UpdateDefinition<Plugin> pluginUpdate = PluginLatest.Follow(latest).Set(p => p.UpdatedAt, DateTime.UtcNow);
         if (inspection.Manifest is { } m && latest.Id == version.Id)
         {
             pluginUpdate = pluginUpdate.Set(p => p.DisplayName, m.DisplayName)

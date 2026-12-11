@@ -105,6 +105,7 @@ public static class UploadEndpoints
 
             PluginManifest manifest;
             VpxPackageInfo info;
+            string? iconProblem;
             try
             {
                 await using Stream payload = VpxContainer.OpenPayload(temp, out info);
@@ -118,6 +119,7 @@ public static class UploadEndpoints
                 manifest = PluginManifestReader.Parse(await reader.ReadToEndAsync(cancellationToken).ConfigureAwait(false));
                 // 版本号按 SemanticVersion 收紧(与静态检查、vela-plugin pack 同一口径),认领之前就说清楚。
                 ManifestVersionRules.Require(manifest);
+                PackageIcon.Read(archive, out iconProblem);
             }
             catch (VpxFormatException ex)
             {
@@ -175,6 +177,8 @@ public static class UploadEndpoints
                 // 上传必然失败的两种情况提前说清楚,别让人白等一次完整往返。
                 ownership,
                 versionState,
+                // 图标不合格不拒包,只是用不上 —— 上传前就告诉作者,改完再传省得多发一版。
+                iconProblem,
                 ownerName = ownership == "taken" ? plugin!.OwnerName : null
             });
         }
@@ -433,6 +437,11 @@ public static class UploadEndpoints
         await using (FileStream local = File.OpenRead(temp))
         {
             await storage.PutQuarantineAsync(objectKey, local, cancellationToken).ConfigureAwait(false);
+        }
+        // 包按键覆盖了,上一次检测时取出来的图标键里带着旧内容的哈希,覆盖不到,单独删。
+        if (existing is not null && PackageStorage.IconKeyOf(existing) is { } staleIcon)
+        {
+            await storage.DeleteQuarantineAsync(staleIcon, cancellationToken).ConfigureAwait(false);
         }
 
         var version = new PluginVersion

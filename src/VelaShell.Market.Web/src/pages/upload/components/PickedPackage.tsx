@@ -99,6 +99,8 @@ export default function PickedPackage({ file, inspection, onRemove }: { file: Fi
           description="继续上传会覆盖那一份并重新送检。已发布的版本不受影响。"
         />
       ) : null}
+
+      {inspection.iconProblem ? <Alert type="warning" showIcon style={{ marginTop: 12 }} message="插件图标用不上" description={inspection.iconProblem} /> : null}
     </div>
   );
 }

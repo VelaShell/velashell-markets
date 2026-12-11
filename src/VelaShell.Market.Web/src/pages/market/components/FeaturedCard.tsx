@@ -17,7 +17,7 @@ export default function FeaturedCard({ plugin }: { plugin: MarketAPI.PluginSumma
 
   return (
     <article className="featured-card plugin-grid-featured" onClick={open}>
-      <PluginIcon id={plugin.id} name={plugin.displayName} size={56} />
+      <PluginIcon id={plugin.id} name={plugin.displayName} iconUrl={plugin.iconUrl} size={56} />
 
       <div className="featured-main">
         <div className="featured-title">

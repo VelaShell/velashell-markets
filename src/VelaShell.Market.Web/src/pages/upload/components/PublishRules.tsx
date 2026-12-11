@@ -1,4 +1,4 @@
-import { CloseOutlined, WarningOutlined } from '@ant-design/icons';
+import { CloseOutlined, PictureOutlined, WarningOutlined } from '@ant-design/icons';
 import type { ReactNode } from 'react';
 
 const REJECTED = [
@@ -15,6 +15,8 @@ const NEEDS_REVIEW = [
   '带了本该由宿主提供的 Avalonia* / PluginSdk 程序集',
   '签名公钥与该插件既往版本不同 —— 换了签名密钥必须由人确认',
 ];
+
+const ICON = '包根目录放一张 icon.png 就是插件图标:正方形 PNG,边长 64–1024 像素,不超过 256 KB。不合格不会被拒,只是用不上。';
 
 const AFTER = [
   '包落进隔离桶(vpx-quarantine),这个桶永远不对外可读',
@@ -56,6 +58,13 @@ export default function PublishRules() {
             {text}
           </Rule>
         ))}
+      </section>
+
+      <section className="rail-section">
+        <h3 className="rail-title">插件图标</h3>
+        <Rule tone="accent" icon={<PictureOutlined />}>
+          {ICON}
+        </Rule>
       </section>
 
       <section className="rail-section">

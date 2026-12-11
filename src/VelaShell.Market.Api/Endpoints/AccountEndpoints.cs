@@ -43,6 +43,7 @@ public static class AccountEndpoints
             p.Id,
             p.DisplayName,
             p.Summary,
+            iconUrl = PluginEndpoints.IconUrl(p),
             p.DescriptionMarkdown,
             p.Tags,
             p.Homepage,

@@ -22,6 +22,7 @@ public static class PluginEndpoints
         group.MapGet("/latest", LatestAsync).WithSummary("按 id 批量取每个插件的最新已发布版本(宿主检查更新用)。");
         group.MapGet("/{id}", DetailAsync).WithSummary("插件详情,含渲染后的 Markdown、已发布版本列表与公开的检测结论。");
         group.MapGet("/{id}/related", RelatedAsync).WithSummary("同一作者的其他插件与标签相近的插件。");
+        group.MapGet("/{id}/icons/{sha256}.png", IconAsync).WithSummary("插件图标。地址带内容哈希,换了图地址就变。");
         group.MapGet("/{id}/versions/{version}/download", DownloadAsync).WithSummary("换取一个短时效下载 URL(仅正式桶)。");
         group.MapGet("/tags", TagsAsync).WithSummary("标签云。");
     }
@@ -107,6 +108,7 @@ public static class PluginEndpoints
         p.Id,
         p.DisplayName,
         p.Summary,
+        iconUrl = IconUrl(p),
         excerpt = MarkdownRenderer.Excerpt(p.DescriptionMarkdown),
         p.Author,
         p.Tags,
@@ -219,6 +221,7 @@ public static class PluginEndpoints
             plugin.Id,
             plugin.DisplayName,
             plugin.Summary,
+            iconUrl = IconUrl(plugin),
             descriptionHtml = markdown.ToHtml(plugin.DescriptionMarkdown),
             plugin.DescriptionMarkdown,
             // 描述被审核员清空时,插件页要说清楚"这里为什么是空的" ——
@@ -280,6 +283,32 @@ public static class PluginEndpoints
                 scan.EntryCount,
                 scan.UnpackedBytes
             };
+
+    /// <summary>插件图标的地址:**站内相对路径**,没有图标时为 null。</summary>
+    public static string? IconUrl(Plugin plugin) =>
+        plugin.IconSha256 is { } sha256 ? $"/api/plugins/{Uri.EscapeDataString(plugin.Id)}/icons/{sha256}.png" : null;
+
+    /// <summary>
+    /// 图标。由 API 转发而不是给一个正式桶的地址:正式桶不开匿名读,只认会过期的预签名 URL,
+    /// 那种地址每次都不一样,浏览器缓存不住;转发的话应答头也由这里说了算。
+    ///
+    /// **只有 Published 的版本能走到这里** —— 还在隔离区的图标,知道哈希也取不到。
+    /// </summary>
+    private static async Task<IResult> IconAsync(string id, string sha256, MarketDbContext db, PackageStorage storage,
+        HttpContext context, CancellationToken cancellationToken)
+    {
+        PluginVersion? found = await db.Versions
+                                       .Find(v => v.PluginId == id && v.IconSha256 == sha256 && v.Status == PluginVersionStatus.Published)
+                                       .FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false);
+        if (found is null || await storage.OpenPublicIconAsync(id, found.Version, sha256, cancellationToken).ConfigureAwait(false) is not { } png)
+        {
+            return Results.NotFound();
+        }
+        context.Response.Headers.XContentTypeOptions = "nosniff";
+        // 内容由哈希定死,本可以缓存到天荒地老;只给一天是为了撤回、下架之后公共缓存里的副本也能很快消失。
+        context.Response.Headers.CacheControl = "public, max-age=86400, immutable";
+        return Results.Stream(png, "image/png");
+    }
 
     /// <summary>
     /// 换取下载 URL。**只有 Published 的版本能走到这里** —— 隔离区里的包连预签名都签不出来

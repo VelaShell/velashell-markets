@@ -45,6 +45,8 @@ declare namespace MarketAPI {
     id: string;
     displayName: string;
     summary?: string;
+    /** 图标的站内地址;没有图标时为 null,页面显示首字母。 */
+    iconUrl?: string | null;
     excerpt?: string;
     author?: string;
     tags: string[];
@@ -109,6 +111,7 @@ declare namespace MarketAPI {
     id: string;
     displayName: string;
     summary?: string;
+    iconUrl?: string | null;
     descriptionHtml: string;
     descriptionMarkdown?: string;
     /** 描述被审核员移除时的原因;有值说明描述是被清空的,不是作者没写。 */

@@ -16,6 +16,7 @@
 | GET | `/api/plugins/{id}` | 详情:渲染后的 Markdown、已发布版本列表、每个版本的贡献点与**公开检测结论** |
 | GET | `/api/plugins/latest` | **按 id 批量取最新已发布版本**(宿主插件管理页检查更新用)。`ids` 逗号分隔(≤200)、`pre` 是否把预发布也算进来(默认否)。返回按插件 id 索引的表:版本号、`apiLevel` / `minHostVersion` / `minSdkVersion`、签名结论与**发布者指纹**、两个 SHA-256、包大小。已下架的插件与商店上没有的 id **不出现在结果里**,与详情接口 404 的口径一致 |
 | GET | `/api/plugins/{id}/related` | 相关插件:`byAuthor`(同一作者)+ `byTags`(标签重合) |
+| GET | `/api/plugins/{id}/icons/{sha256}.png` | 插件图标(PNG)。地址不用自己拼,取应答里的 `iconUrl`;只有已发布版本的图标取得到 |
 | GET | `/api/plugins/{id}/versions/{version}/download` | 换一个短时效下载 URL(**只签正式桶**),同时返回两个 SHA-256 |
 | GET | `/api/plugins/tags` | 标签云 |
 | GET | `/api/plugins/{id}/reviews` | 评价列表(分页)。`sort`:`recent`(默认)/ `lowest` / `highest` |
@@ -29,7 +30,7 @@
 | --- | --- | --- |
 | GET | `/api/me` | 当前用户,含 `subject` / `email` / `isModerator` |
 | GET | `/api/me/plugins` | 我拥有的插件 |
-| POST | `/api/uploads/inspect` | **只读预检**:读出包内清单与签名状态,不落盘、不入库、不排队。顺带回答"这个 id 是不是已被别人认领""这个版本是不是已发布"。清单不合法(含版本号不合 `SemanticVersion`,见下)时 400 |
+| POST | `/api/uploads/inspect` | **只读预检**:读出包内清单与签名状态,不落盘、不入库、不排队。顺带回答"这个 id 是不是已被别人认领""这个版本是不是已发布",以及包里的 `icon.png` 为什么用不上(`iconProblem`,没有图标或图标合格时为 `null`)。清单不合法(含版本号不合 `SemanticVersion`,见下)时 400 |
 | POST | `/api/uploads` | 上传 `.vpx`(multipart:`file` + `description` / `releaseNotes` / `tags`)。**同步只做认领与落隔离桶**,检测在后台。清单不合法(含版本号不合 `SemanticVersion`)时 400,不占隔离区 |
 | POST | `/api/uploads/preview` | 把 Markdown 渲染成插件页上最终会显示的 HTML(与发布走同一个渲染器) |
 | GET | `/api/uploads/mine` | 我的上传与完整检测报告 |
@@ -130,6 +131,9 @@ curl -sS --fail-with-body -H "Authorization: Bearer $token" -F "file=@my.plugin-
 - 详情页上的检测结论是**删过的**:只给判定、起止时间与引擎版本,**不下发 findings 原文** ——
   那些带包内路径的诊断信息只给上传者(`/api/uploads/mine`)和审核员(`/api/moderation/queue`)。
   公开出去等于把"这个包哪里值得注意"整理成一份现成的清单挂在详情页上。
+- 插件列表、详情、相关插件,以及「我的插件」与审核台的插件治理列表都带 `iconUrl`:**站内相对路径**(拼在商店地址后面),
+  没有图标时为 `null`。路径里带内容哈希,换了图地址就变,可以放心缓存。图标从哪来、怎么算合格见
+  [security-pipeline.md](security-pipeline.md) 的「插件图标」。
 - 隔离桶**永远不签发对外可访问的 URL**。审核员看样本走 `/sample`,每次读取都带自己的令牌,
   过期即失效,也留得下日志。`PackageStorage.CreateDownloadUrl` 刻意只认正式桶,没有隔离桶的重载。
 - 「编辑推荐」是人工开关,不按下载量自动算:自动榜单只会把已经很火的插件推得更火,

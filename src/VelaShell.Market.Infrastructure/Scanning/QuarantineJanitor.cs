@@ -48,7 +48,10 @@ public sealed class QuarantineJanitor(
                                                   .ToListAsync(cancellationToken).ConfigureAwait(false);
             foreach (PluginVersion version in expired)
             {
-                await storage.DeleteQuarantineAsync(version.ObjectKey, cancellationToken).ConfigureAwait(false);
+                foreach (string key in PackageStorage.KeysOf(version))
+                {
+                    await storage.DeleteQuarantineAsync(key, cancellationToken).ConfigureAwait(false);
+                }
                 logger.LogInformation("Purged rejected package {PluginId} {Version} from quarantine after retention.",
                     version.PluginId, version.Version);
             }

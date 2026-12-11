@@ -55,6 +55,9 @@ public sealed class Plugin
     /// <summary>最新已发布版本要求的最低宿主版本。</summary>
     public string? LatestMinHostVersion { get; set; }
 
+    /// <summary>最新已发布版本的图标(同 <see cref="PluginVersion.IconSha256" />);那个版本没带图标时为空,页面显示首字母。</summary>
+    public string? IconSha256 { get; set; }
+
     /// <summary>累计下载次数(按版本下载求和,写入走原子 $inc)。</summary>
     public long Downloads { get; set; }
 
@@ -194,6 +197,12 @@ public sealed class PluginVersion
 
     /// <summary>对象存储里的键(隔离期与发布后是**不同桶里的同一个键**)。</summary>
     public required string ObjectKey { get; set; }
+
+    /// <summary>
+    /// 图标的 SHA-256,包里没有合格的 <c>icon.png</c> 时为空。
+    /// 图标在对象存储里的位置与包**同进同退**:隔离期在隔离桶,发布后才进正式桶,撤回时一起删。
+    /// </summary>
+    public string? IconSha256 { get; set; }
 
     /// <summary>上传者身份主体。经可信发布上传时记为插件拥有者(这样它照常出现在拥有者的「我的上传」里)。</summary>
     public required string UploadedBySubject { get; set; }
