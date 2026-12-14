@@ -87,6 +87,8 @@ docker compose up -d --build
 | `SEED_DEMO_DATA` | 保持 `false` |
 | `SALES_ENABLED` | 可选,默认 `false`。`true` 时开放销售分成,见下面[「销售分成」](#四销售分成可选)一节 |
 | `TRUSTED_PUBLISHING` | 可选。`true` 时开放可信发布(GitHub Actions 凭 OIDC 令牌推新版本,见 `api.md`)。API 容器需能出网访问 `token.actions.githubusercontent.com`(验令牌)与 `api.github.com`(登记时查仓库 id);`TRUSTED_PUBLISHING_AUDIENCE` 必须与 CI 申请令牌时的 audience 一致 |
+| `API_KEYS` | 可选,默认 `false`。`true` 时开放发布用 API 密钥与 `/api/publish/*` 接口(无需新增机密);重启 API 后「我的插件」页出现「API 密钥」入口。回退时改回 `false` 重启即可,库里既有记录会保留但没有任何入口可用 |
+| `API_KEYS_MAX_LIFETIME_DAYS` | 可选,默认 `365`(范围 1–365)。限制用户生成 API 密钥时可选的最大有效期天数,超过上限或配置非法时 API 启动即报错 |
 
 域名统一到 HTTPS 之后,compose 里 api 服务的 `Auth__Authority` 可以直接删掉 ——
 它存在的唯一理由是"浏览器看到的地址与容器内能访问的地址不是同一个",见

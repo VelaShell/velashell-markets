@@ -8,6 +8,9 @@ public static class MarketPolicies
 
     /// <summary>可信发布:只认 GitHub Actions 的 OIDC 令牌(<see cref="GitHubOidcOptions.Scheme" />)。</summary>
     public const string TrustedPublisher = "market:trusted-publisher";
+
+    /// <summary>API 密钥发布:只认商店签发的 <c>vela_</c> 发布密钥。</summary>
+    public const string ApiKey = "market:api-key";
 }
 
 /// <summary>

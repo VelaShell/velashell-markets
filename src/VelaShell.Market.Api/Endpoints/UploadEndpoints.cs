@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Mvc;
 using MongoDB.Driver;
 using VelaShell.Market.Api.Options;
 using VelaShell.Market.Api.Services;
+using VelaShell.Market.Api.Services.ApiKeys;
 using VelaShell.Market.Domain;
 using VelaShell.Market.Infrastructure.Persistence;
 using VelaShell.Market.Infrastructure.Scanning;
@@ -52,6 +53,20 @@ public static class UploadEndpoints
            .DisableAntiforgery()
            .WithTags("Uploads")
            .WithSummary("可信发布:GitHub Actions 凭 OIDC 令牌上传已有插件的新版本。之后与手动上传一样进隔离区检测。");
+    }
+
+    /// <summary>
+    /// 挂载 API 密钥的上传端点。只认 <see cref="MarketPolicies.ApiKey" /> 认证方案并挂每小时推送限流,
+    /// 与手动上传、可信发布各自走自己的门。
+    /// </summary>
+    public static void MapKeyUploadEndpoint(this IEndpointRouteBuilder app)
+    {
+        app.MapPost("/api/publish/uploads", KeyUploadAsync)
+           .RequireAuthorization(MarketPolicies.ApiKey)
+           .RequireRateLimiting(ApiKeyPushRateLimit.PolicyName)
+           .DisableAntiforgery()
+           .WithTags("Publish")
+           .WithSummary("API 密钥上传:凭发布密钥上传已有插件的新版本。之后与手动上传一样进隔离区检测。");
     }
 
     /// <summary>
@@ -394,6 +409,62 @@ public static class UploadEndpoints
             logger.LogInformation("Trusted upload of {PluginId} {Version} via {Source} (publisher {PublisherId}).",
                 manifest.Id, manifest.Version, claims.Describe(), match.PublisherId);
             return await QuarantineAsync(package, temp, file.Length, releaseNotes, plugin.OwnerSubject, claims.Describe(),
+                db, storage, queue, logger, cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            DeleteTemp(temp);
+        }
+    }
+
+    /// <summary>
+    /// API 密钥上传:与手动上传、可信发布共用 <see cref="ReceiveAsync" /> 与 <see cref="QuarantineAsync" />。
+    /// 不认领新 id、不改插件页文案;归属判定必须在落隔离桶之前完成。
+    /// </summary>
+    private static async Task<IResult> KeyUploadAsync(
+        IFormFile file,
+        [FromForm] string? releaseNotes,
+        ClaimsPrincipal user,
+        MarketDbContext db,
+        PackageStorage storage,
+        ScanQueue queue,
+        ILoggerFactory loggerFactory,
+        CancellationToken cancellationToken)
+    {
+        ApiKeyGrant? grant = ApiKeyGrant.From(user);
+        ApiKeyAccessResult perm = ApiKeyAccess.CheckScope(grant, ApiKeyPermission.Push);
+        if (!perm.Allowed)
+        {
+            return ApiKeyAccess.ToHttpResult(perm);
+        }
+
+        string temp = Path.Combine(Path.GetTempPath(), $"vpx-key-{Guid.NewGuid():N}.vpx");
+        try
+        {
+            (ReceivedPackage? package, IResult? error) = await ReceiveAsync(file, temp, cancellationToken).ConfigureAwait(false);
+            if (package is null)
+            {
+                return error!;
+            }
+            PluginManifest manifest = package.Manifest;
+
+            ApiKeyAccessResult scope = ApiKeyAccess.CheckScope(grant, ApiKeyPermission.Push, manifest.Id);
+            if (!scope.Allowed)
+            {
+                return ApiKeyAccess.ToHttpResult(scope);
+            }
+
+            Plugin? plugin = await db.Plugins.Find(p => p.Id == manifest.Id).FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false);
+            ApiKeyAccessResult ownership = ApiKeyAccess.CheckOwnership(grant!, plugin);
+            if (!ownership.Allowed)
+            {
+                return ApiKeyAccess.ToHttpResult(ownership);
+            }
+
+            ILogger logger = loggerFactory.CreateLogger("ApiKeyUpload");
+            logger.LogInformation("API key {KeyId} uploading {PluginId} {Version} for owner {Owner}.",
+                grant!.KeyId, manifest.Id, manifest.Version, plugin!.OwnerSubject);
+            return await QuarantineAsync(package, temp, file.Length, releaseNotes, plugin.OwnerSubject, $"apikey:{grant.KeyId}",
                 db, storage, queue, logger, cancellationToken).ConfigureAwait(false);
         }
         finally

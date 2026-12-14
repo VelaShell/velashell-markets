@@ -1,9 +1,10 @@
 import { App, Button, Drawer, Empty, Form, Input, Skeleton, Space, Table, Tooltip, Typography } from 'antd';
-import { EditOutlined, PayCircleOutlined, ReloadOutlined, SafetyCertificateOutlined } from '@ant-design/icons';
-import { getMyPlugins, getTrustedPublishingSettings, updatePlugin } from '@/services/me';
+import { EditOutlined, KeyOutlined, PayCircleOutlined, ReloadOutlined, SafetyCertificateOutlined } from '@ant-design/icons';
+import { getApiKeySettings, getMyPlugins, getTrustedPublishingSettings, updatePlugin } from '@/services/me';
 import { history, useRequest } from '@umijs/max';
 
 import { Chip, PageShell } from '@/components';
+import ApiKeysDrawer from './components/ApiKeysDrawer';
 import SalesDrawer from './components/SalesDrawer';
 import TrustedPublishersDrawer from './components/TrustedPublishersDrawer';
 import { formatDateTime } from '@/utils/format';
@@ -36,6 +37,11 @@ export default function OwnerPage() {
   const salesEnabled = useSalesEnabled();
   const [salesPlugin, setSalesPlugin] = useState<MeAPI.MyPlugin | null>(null);
 
+  // API 密钥同理:商店没启用就不露入口。
+  const { data: apiKeySettings } = useRequest(getApiKeySettings, { formatResult: keepResult, onError: () => undefined });
+  const apiKeysEnabled = !!apiKeySettings?.enabled;
+  const [apiKeysOpen, setApiKeysOpen] = useState(false);
+
   const { run: save, loading: saving } = useRequest((values: MeAPI.PluginPatch) => updatePlugin(editing!.id, values), {
     manual: true,
     onSuccess: () => {
@@ -61,9 +67,16 @@ export default function OwnerPage() {
       title="我的插件"
       description="这里改的是插件页面的文案;id、版本与兼容信息取自包内的 plugin.json,改不了。"
       extra={
-        <Button icon={<ReloadOutlined />} onClick={refresh}>
-          刷新
-        </Button>
+        <Space>
+          {apiKeysEnabled && (
+            <Button icon={<KeyOutlined />} onClick={() => setApiKeysOpen(true)}>
+              API 密钥
+            </Button>
+          )}
+          <Button icon={<ReloadOutlined />} onClick={refresh}>
+            刷新
+          </Button>
+        </Space>
       }
     >
       {loading && !data ? (
@@ -178,6 +191,8 @@ export default function OwnerPage() {
       {trustedSettings && <TrustedPublishersDrawer plugin={trustedPlugin} allPlugins={items} settings={trustedSettings} onClose={() => setTrustedId(null)} onChanged={refresh} />}
 
       <SalesDrawer plugin={salesPlugin} onClose={() => setSalesPlugin(null)} />
+
+      {apiKeySettings && <ApiKeysDrawer open={apiKeysOpen} allPlugins={items} settings={apiKeySettings} onClose={() => setApiKeysOpen(false)} />}
     </PageShell>
   );
 }

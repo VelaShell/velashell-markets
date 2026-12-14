@@ -29,3 +29,23 @@ export async function addTrustedPublisher(data: MeAPI.TrustedPublisherRequest) {
 export async function removeTrustedPublisher(pluginId: string, publisherId: string) {
   return request(`/api/plugins/${pluginId}/trusted-publishers/${publisherId}`, { method: 'DELETE' });
 }
+
+/** 商店是否启用了 API 密钥及有效期、数量上限配置。 */
+export async function getApiKeySettings() {
+  return request<MeAPI.ApiKeySettings>('/api/me/api-keys/settings', { method: 'GET' });
+}
+
+/** 列出我生成过的 API 密钥(最新在前,不含明文与哈希)。 */
+export async function listApiKeys() {
+  return request<MeAPI.ApiKey[]>('/api/me/api-keys', { method: 'GET' });
+}
+
+/** 生成一把新的 API 密钥。明文只在本次响应里出现一次。 */
+export async function createApiKey(data: MeAPI.ApiKeyCreateRequest) {
+  return request<MeAPI.ApiKeyCreated>('/api/me/api-keys', { method: 'POST', data });
+}
+
+/** 吊销自己的一把 API 密钥(不可恢复)。 */
+export async function revokeApiKey(keyId: string) {
+  return request(`/api/me/api-keys/${encodeURIComponent(keyId)}`, { method: 'DELETE' });
+}

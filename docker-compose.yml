@@ -189,6 +189,9 @@ services:
       - GitHubOidc__Enabled=${TRUSTED_PUBLISHING:-false}
       - GitHubOidc__Audience=${TRUSTED_PUBLISHING_AUDIENCE:-velashell-market}
       - GitHubOidc__ApiToken=${TRUSTED_PUBLISHING_GITHUB_TOKEN:-}
+      # 发布用 API 密钥:供 CLI 与非 GitHub Actions CI 推送新版本、查状态与撤回(docs/api.md「API 密钥」)。默认关。
+      - ApiKeys__Enabled=${API_KEYS:-false}
+      - ApiKeys__MaxLifetimeDays=${API_KEYS_MAX_LIFETIME_DAYS:-365}
       # 销售分成:插件作者自己收款、按比例欠平台佣金,商店只记账(docs/sales.md)。默认关。
       # 开了之后从节点一停,上报就全部 503 —— 账要两个节点都写稳才算数,见 docs/deployment.md。
       - Sales__Enabled=${SALES_ENABLED:-false}

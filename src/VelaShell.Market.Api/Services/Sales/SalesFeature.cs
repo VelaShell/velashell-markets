@@ -56,7 +56,7 @@ public static class SalesFeature
             return;
         }
         // 没有全局限流器:只有标了策略的端点受影响,其余端点一如既往。
-        app.UseRateLimiter();
+        app.UseRateLimiterOnce();
         app.MapSalesReportEndpoints();
         app.MapSalesOwnerEndpoints();
         app.MapSalesModerationEndpoints();

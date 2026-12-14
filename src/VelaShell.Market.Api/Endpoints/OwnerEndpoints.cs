@@ -88,6 +88,16 @@ public static class OwnerEndpoints
         {
             return Results.Problem(statusCode: StatusCodes.Status403Forbidden, detail: "只有插件拥有者或审核员能撤回版本。");
         }
+        return await WithdrawPublishedAsync(id, version, db, storage, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// 撤回已发布版本的共用执行体(网页撤回与 API 密钥撤回共用):删正式桶对象 → 标 Withdrawn → 回退最新版本。
+    /// 调用方必须先完成各自的权限与归属校验。
+    /// </summary>
+    internal static async Task<IResult> WithdrawPublishedAsync(
+        string id, string version, MarketDbContext db, PackageStorage storage, CancellationToken cancellationToken)
+    {
         PluginVersion? found = await db.Versions
                                        .Find(v => v.PluginId == id && v.Version == version && v.Status == PluginVersionStatus.Published)
                                        .FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false);

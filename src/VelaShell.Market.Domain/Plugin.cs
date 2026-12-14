@@ -209,6 +209,7 @@ public sealed class PluginVersion
 
     /// <summary>
     /// 经可信发布上传时的来源,如 <c>github:acme/plugins/.github/workflows/release.yml@refs/tags/v1.2.0 run 123</c>;
+    /// 经 API 密钥上传时为 <c>apikey:&lt;keyId&gt;</c>;
     /// 登录后手动上传时为空。审核与追溯「这个包是哪次 CI 交进来的」用。
     /// </summary>
     public string? PublishedVia { get; set; }

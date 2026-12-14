@@ -5,7 +5,8 @@
 需登录的接口要在请求头带 `Authorization: Bearer <access_token>`,令牌由统一认证服务签发
 (授权码 + PKCE,见 [identity-integration.md](identity-integration.md))。协议端点本身
 (`/connect/authorize`、`/connect/token`、`/connect/userinfo`、`/connect/endsession`)
-在认证服务上,不在这个 API 里。
+在认证服务上,不在这个 API 里。面向自动化发布的 `/api/publish/*` 端点只认 API 密钥
+(`Authorization: Bearer vela_…`),与用户令牌及 GitHub OIDC 令牌互不通用(互相 401)。
 
 ## 公开(无需登录)
 
@@ -45,6 +46,10 @@
 | POST | `/api/me/trusted-publishers` | 给自己的一个或多个插件登记可信发布者,`{ "pluginIds": [...], "repository": "owner/repo", "workflow": "release.yml", "environment": "market" }`(`environment` 可选)。商店向 GitHub 查出仓库的数字 id 存下;返回 `added` / `skipped`(重复或已达上限)。未启用可信发布时 404 |
 | DELETE | `/api/plugins/{id}/trusted-publishers/{publisherId}` | 移除一条可信发布者。仅拥有者 |
 | GET | `/api/me/sales/settings` | 商店有没有开销售分成:`{ "enabled": … }`。没开时也在,「我的插件」页据此决定露不露「销售」入口 |
+| GET | `/api/me/api-keys/settings` | 商店有没有开 API 密钥:`{ "enabled", "maxLifetimeDays", "defaultLifetimeDays", "maxActiveKeys", "uploadPath" }`。没开时也在,「我的插件」页据此决定露不露「API 密钥」入口 |
+| GET | `/api/me/api-keys` | 列出我生成过的 API 密钥(最新在前,最多 200 条,含最后使用时间/来源/User-Agent 与状态,不含明文与哈希)。仅 `ApiKeys:Enabled=true` 时挂载 |
+| POST | `/api/me/api-keys` | 生成一把新的 API 密钥,`{ "name", "patterns": [...], "permissions": [...], "expiresInDays"? }`。返回 `201 Created`(带 `Cache-Control: no-store`),明文 `key` 只在这一次出现。达有效上限回 409 `too_many_keys`。仅启用时挂载 |
+| DELETE | `/api/me/api-keys/{keyId}` | 吊销自己的一把 API 密钥(不可恢复,幂等 204)。不存在或不是自己的均回 404。仅启用时挂载 |
 
 下面四个只在 `Sales:Enabled=true` 时才挂载,**仅拥有者或审核员**(否则 403;没有这个插件 404):
 
@@ -72,6 +77,46 @@ curl -sS --fail-with-body -H "Authorization: Bearer $token" -F "file=@my.plugin-
 
 工作流需要 `permissions: id-token: write`。
 
+## API 密钥(`ApiKeys:Enabled=true` 时才挂载)
+
+请求头一律带 `Authorization: Bearer vela_…`(只认 `Bearer`,不设 `X-Api-Key`),限流超限时返回 `429 { "error", "code": "rate_limited" }` 并附 `Retry-After`(秒)。
+
+| 方法 | 路径 | 所需权限 | 说明 |
+| --- | --- | --- | --- |
+| GET | `/api/publish/whoami` | `read` | 查看当前密钥的 `keyId`、`name`、`patterns`、`permissions`、`expiresAt` |
+| GET | `/api/publish/plugins` | `read` | 列出归密钥所有者所有且命中范围的插件(`id`、`displayName`、`latestVersion`、`isUnlisted`、`updatedAt`,按 `updatedAt` 倒序) |
+| GET | `/api/publish/plugins/{id}/versions` | `read` | 列出指定插件全部状态的版本(最多 200 条,按 `uploadedAt` 倒序,含 `status` / `state` / `final` / `publishedVia`,不含检测发现) |
+| GET | `/api/publish/plugins/{id}/versions/{version}` | `read` | 查看单个版本的检测状态(`state` / `final`)、校验和、签名与完整 `scan.findings` |
+| POST | `/api/publish/uploads` | `push` | 上传已有插件的新版本(multipart:`file` + 可选 `releaseNotes`,不读 `description` / `tags`)。与手动上传共用隔离与检测链:`202 Accepted` 进隔离区,已发布回 `409`,包不合法回 `400` |
+| POST | `/api/publish/plugins/{id}/versions/{version}/withdraw` | `withdraw` | 撤回指定已发布版本(从正式桶物理删除并回退插件最新版本,成功 `204`,非已发布版本回 `404`) |
+
+常见错误码(`{ "error", "code" }`):
+
+| HTTP | `code` | 含义 |
+| --- | --- | --- |
+| 401 | `invalid_key` | 缺少凭据、格式/校验位不对、密钥不存在或哈希不匹配 |
+| 401 | `key_expired` | 密钥已过期 |
+| 401 | `key_revoked` | 密钥已被吊销 |
+| 403 | `missing_permission` | 密钥缺少该端点所需权限(`push` 与 `withdraw` 隐含 `read`) |
+| 403 | `out_of_scope` | 插件 id 不在密钥的 `patterns` 范围内 |
+| 404 | `plugin_not_found` | 插件不存在或归属他人(两种情况返回相同应答体) |
+| 404 | `version_not_found` | 指定插件下没有这个版本 |
+| 429 | `rate_limited` | 触发每分钟请求或每小时推送限流(见 `Retry-After`) |
+
+示例(上传并查询检测状态):
+
+```bash
+curl -sS --fail-with-body \
+  -H "Authorization: Bearer $VELA_PLUGIN_API_KEY" \
+  -F "file=@acme.snippets-1.2.0.vpx" \
+  -F "releaseNotes=Bug fixes" \
+  https://market.example.com/api/publish/uploads
+
+curl -sS --fail-with-body \
+  -H "Authorization: Bearer $VELA_PLUGIN_API_KEY" \
+  https://market.example.com/api/publish/plugins/acme.snippets/versions/1.2.0
+```
+
 ## 销售上报(`Sales:Enabled=true` 时才挂载)
 
 | 方法 | 路径 | 说明 |
@@ -98,6 +143,7 @@ curl -sS --fail-with-body -H "Authorization: Bearer $token" -F "file=@my.plugin-
 | POST | `/api/moderation/plugins/{pluginId}/unfeature` | 取消编辑推荐 |
 | GET | `/api/moderation/reviews` | 评价治理列表(含已隐藏) |
 | POST | `/api/moderation/reviews/{id}/hide` / `unhide` / `purge` | 隐藏 / 取消隐藏 / 彻底删除,`hide` 与 `purge` 要 `{ "reason": "…" }` |
+| POST | `/api/moderation/api-keys/{keyId}/revoke` | 按 `keyId` 吊销任意用户的 API 密钥,`{ "reason": "…" }` 必填(所有者在密钥列表中可见),不可恢复。仅 `ApiKeys:Enabled=true` 时挂载 |
 
 销售分成的审核台(`Sales:Enabled=true` 时才挂载):
 
@@ -140,3 +186,5 @@ curl -sS --fail-with-body -H "Authorization: Bearer $token" -F "file=@my.plugin-
   而首屏那个位置的价值恰恰在于能顶起一个没人知道的好插件。
 - `contributes` 是清单里的**声明式贡献点**(命令、协议、工作台),不是权限清单 ——
   VelaShell 的清单格式目前没有能力/权限声明字段,界面上不要把它说成"该插件申请的权限"。
+- **API 密钥不能认领新插件 id**:与可信发布同一立场,每个插件的首个版本仍须登录商店手动上传,之后才能用 API 密钥推送新版本。
+- **`plugin_not_found` 不区分「不存在」与「归属他人」**:`/api/publish/*` 遇到未上架的 id 与已由别人认领的 id 时返回完全一致的 404 应答体,避免被拿来探测他人插件。

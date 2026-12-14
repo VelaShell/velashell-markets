@@ -69,4 +69,53 @@ declare namespace MeAPI {
     tags?: string;
     homepage?: string;
   };
+
+  type ApiKeyPermission = 'read' | 'push' | 'withdraw';
+
+  type ApiKeyState = 'active' | 'expired' | 'revoked';
+
+  /** 商店的 API 密钥配置:没启用就不露管理入口。 */
+  type ApiKeySettings = {
+    enabled: boolean;
+    maxLifetimeDays: number;
+    defaultLifetimeDays: number;
+    maxActiveKeys: number;
+    uploadPath: string;
+  };
+
+  /** 列表里的 API 密钥记录(不含明文与哈希)。 */
+  type ApiKey = {
+    id: string;
+    name: string;
+    patterns: string[];
+    permissions: ApiKeyPermission[];
+    createdAt: string;
+    expiresAt: string;
+    revokedAt?: string | null;
+    revokeReason?: string | null;
+    lastUsedAt?: string | null;
+    lastUsedAddress?: string | null;
+    lastUsedAgent?: string | null;
+    state: ApiKeyState;
+  };
+
+  /** 生成 API 密钥的请求。 */
+  type ApiKeyCreateRequest = {
+    name: string;
+    patterns: string[];
+    permissions: ApiKeyPermission[];
+    expiresInDays?: number;
+  };
+
+  /** 生成成功后的单次应答:key 只在这一次出现。 */
+  type ApiKeyCreated = {
+    id: string;
+    name: string;
+    patterns: string[];
+    permissions: ApiKeyPermission[];
+    createdAt: string;
+    expiresAt: string;
+    state: ApiKeyState;
+    key: string;
+  };
 }

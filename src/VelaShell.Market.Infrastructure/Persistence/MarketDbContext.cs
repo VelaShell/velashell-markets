@@ -30,6 +30,9 @@ public sealed class MarketDbContext : MongoContext
     /// <summary>评价。</summary>
     public IMongoCollection<Review> Reviews => GetCollection<Review>("plugin.reviews");
 
+    /// <summary>发布用 API 密钥,主键即 keyId。</summary>
+    public IMongoCollection<ApiKey> ApiKeys => GetCollection<ApiKey>("api.keys");
+
     /// <summary>销售订单,主键 <c>{pluginId}:{orderRef}</c>。</summary>
     public IMongoCollection<SalesOrder> SalesOrders => GetLedger<SalesOrder>("sales.orders");
 
